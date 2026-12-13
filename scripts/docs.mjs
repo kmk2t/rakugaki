@@ -4,7 +4,7 @@
 // install the plugin from it, and that the manuals match the command.
 //   node scripts/docs.mjs [--check]
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, posix, resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { REMOVED } from "../plugin/src/args.ts";
 import {
@@ -64,14 +64,15 @@ const parts = new Map([
 ]);
 
 const problems = updateGenerated({ parts, prefix: "", check, root, command: "bun run docs" });
-// Links become absolute GitHub URLs, so they work wherever plugin/README.md is read. Images stay relative (to
-// plugin/): a private repository serves raw.githubusercontent.com to no one, but GitHub shows its own relative images
-// to those who can read the repository.
+// plugin/README.md is the README of the npm package, so it is read on npmjs.com too: links become absolute GitHub
+// URLs and images absolute raw.githubusercontent.com URLs, which work wherever it is read.
 const packageUrl = (target, image) => {
   if (/^(?:[a-z][\w+.-]*:|\/\/|#)/i.test(target)) return target;
   const path = target.replace(/^\//, "");
-  if (image) return posix.relative("plugin", path);
-  return new URL(path, `https://github.com/${githubRepo}/blob/main/`).href;
+  const base = image
+    ? `https://raw.githubusercontent.com/${githubRepo}/main/`
+    : `https://github.com/${githubRepo}/blob/main/`;
+  return new URL(path, base).href;
 };
 const packageReadme = readFileSync(resolve(root, "README.md"), "utf8").replace(
   /^```[^\n]*\n[\s\S]*?^```[ \t]*$|(!?\[[^\]\n]*\]\()([^\s)]+)(\))|\b(href|src)=(["'])([^"'\n]+)\5/gm,

@@ -28,8 +28,6 @@ Claude Code で marketplace を足し、プラグインを入れます。ビル�
 /plugin install rakugaki@rakugaki
 ```
 
-今は repo が private なので、足せるのは repo を読める人だけです（Claude Code は手元の git の認証（SSH の鍵か `gh auth setup-git`）で clone します）。
-
 ユーザー設定（`~/.claude/settings.json`）に次を書いても入ります。次のセッションが取得して入れます。
 
 <!-- generated:settings -->
@@ -132,7 +130,7 @@ rakugaki --open --background shot.png --format both --title "直してほしい�
 ## もっと知る
 
 - [説明書](docs/rakugaki.ja.md): オプション・出力・終了コード・[安全面](docs/rakugaki.ja.md#安全面)・[困ったとき](docs/rakugaki.ja.md#困ったとき)。
-- [作りと理由](docs/design.md)、[ビルドと確かめ方](CONTRIBUTING.md)、[セキュリティの問題の報告](SECURITY.md)（どれも英語）。
+- [版ごとの変更](CHANGELOG.md)、[作りと確かめ方](CONTRIBUTING.md)、[セキュリティの問題の報告](SECURITY.md)（どれも英語）。
 
 ## ライセンス
 

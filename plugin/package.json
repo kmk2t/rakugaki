@@ -14,6 +14,9 @@
   ],
   "license": "MIT",
   "homepage": "https://github.com/kmk2t/rakugaki#readme",
+  "bugs": {
+    "url": "https://github.com/kmk2t/rakugaki/issues"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/kmk2t/rakugaki.git",
@@ -31,6 +34,11 @@
   ],
   "engines": {
     "node": ">=22"
+  },
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org/",
+    "access": "public",
+    "provenance": true
   },
   "scripts": {
     "build": "tsdown && vite build && node scripts/assemble.mjs",

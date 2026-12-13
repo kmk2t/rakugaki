@@ -3,12 +3,14 @@ import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { expect, it } from "vitest";
+import { packForPublish } from "../scripts/pack-publish.mjs";
 
 const run = promisify(execFile);
 
-it("runs the drawing page and help through npx from a local tarball, offline", async () => {
+it("runs the drawing page and help through npx from the tarball that is published, offline", async () => {
   const work = await mkdtemp(join(tmpdir(), "rakugaki-e2e-pack-"));
   try {
     const cwd = join(work, "empty");
@@ -19,13 +21,8 @@ it("runs the drawing page and help through npx from a local tarball, offline", a
       npm_config_offline: "true",
       RAKUGAKI_LAN_ADDRESS: "127.0.0.1",
     };
-    const { stdout } = await run(
-      "npm",
-      ["pack", "--json", "--ignore-scripts", "--pack-destination", work, "."],
-      { cwd: new URL("..", import.meta.url), env, timeout: 10_000 },
-    );
-    const [{ filename }] = JSON.parse(stdout) as [{ filename: string }];
-    const args = ["--yes", "--package", join(work, filename), "rakugaki"];
+    const tarball = packForPublish(fileURLToPath(new URL("..", import.meta.url)), work);
+    const args = ["--yes", "--package", tarball, "rakugaki"];
     const options = { cwd, env, timeout: 10_000 };
     const command = run("npx", [...args, "--timeout", "1"], options);
     const exit = command.then(

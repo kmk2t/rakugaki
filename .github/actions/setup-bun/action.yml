@@ -1,0 +1,16 @@
+name: setup-bun
+description: Install Bun (cached by setup-bun) and dependencies with a cached bun install store
+
+runs:
+  using: composite
+  steps:
+    # The Bun version is listed in two places: bun-version here and packageManager in package.json (bun@1.4.5). Update both together.
+    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      with:
+        bun-version: 1.4.5
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.bun/install/cache
+        key: bun-install-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
+    - run: bun install --frozen-lockfile
+      shell: bash

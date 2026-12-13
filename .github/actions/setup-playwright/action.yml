@@ -1,0 +1,122 @@
+name: setup-playwright
+description: >-
+  Install Playwright's browsers and the system packages they need, from a cache when the runner's image and
+  the version of Playwright are the same as last time. Run it after the dependencies are installed.
+
+inputs:
+  browsers:
+    description: The browsers, as `playwright install` takes them (such as "chromium-headless-shell webkit")
+    required: true
+  playwright:
+    description: The command that runs Playwright's CLI in this repository (such as "pnpm exec playwright" or "bunx playwright")
+    required: true
+  working-directory:
+    description: The directory where that command finds Playwright (the package that depends on it)
+    default: .
+
+runs:
+  using: composite
+  steps:
+    - name: The key of the cache (the runner's image, Playwright, the browsers, this file)
+      id: key
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        BROWSERS: ${{ inputs.browsers }}
+        PLAYWRIGHT: ${{ inputs.playwright }}
+        HASH_OF_THIS_FILE: ${{ hashFiles('.github/actions/setup-playwright/action.yml') }}
+      run: |
+        playwright=$($PLAYWRIGHT --version)
+        never_shared_between_runs="run-$GITHUB_RUN_ID"
+        image="${ImageOS:-}-${ImageVersion:-$never_shared_between_runs}"
+        echo "key=playwright-${image}-${RUNNER_ARCH}-${playwright#Version }-${BROWSERS// /-}-${HASH_OF_THIS_FILE:0:12}" >> "$GITHUB_OUTPUT"
+    - id: cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cache/ms-playwright
+          ~/.cache/fontconfig
+          ~/.cache/gstreamer-1.0
+          ~/.cache/mesa_shader_cache
+          ~/playwright-deps.tar
+        key: ${{ steps.key.outputs.key }}
+
+    - name: Put back the system packages of the browsers
+      if: steps.cache.outputs.cache-hit == 'true'
+      shell: bash
+      run: |
+        # The time of each directory is set last: fontconfig takes its cache of a directory of fonts only
+        # when the time of the directory is the one in the cache.
+        sudo tar -xpf ~/playwright-deps.tar -C / --delay-directory-restore
+        sudo ldconfig
+        rm ~/playwright-deps.tar
+    - name: Install the system packages of the browsers, and keep the files that changed
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        BROWSERS: ${{ inputs.browsers }}
+        PLAYWRIGHT: ${{ inputs.playwright }}
+      run: |
+        make_apt_fast_on_a_runner_that_is_thrown_away() {
+          echo force-unsafe-io | sudo tee /etc/dpkg/dpkg.cfg.d/force-unsafe-io > /dev/null
+          echo 'Acquire::Languages "none";' | sudo tee /etc/apt/apt.conf.d/99no-translations > /dev/null
+          sudo rm -f /etc/apt/apt.conf.d/99needrestart /var/lib/man-db/auto-update
+        }
+        packages() { dpkg-query -W -f '${binary:Package} ${Version}\n' | sort; }
+        # dpkg -L also lists "/." and lines that are not paths, and may list a path that is not there
+        paths_of_the_packages() {
+          if [ -n "$1" ]; then dpkg -L $1 | grep '^/[^.]' | sort -u | tr '\n' '\0' | sudo perl -0lne 'print if -l || -e'; fi
+        }
+        changed_next_to_the_files_of_the_packages() {
+          paths_of_the_packages "$1" | sudo find -files0-from - -maxdepth 1 -cnewer "$2" -print0
+        }
+        changed_where_every_install_writes() {
+          sudo find /etc /var/lib/dpkg /var/cache/fontconfig /usr/share/fonts -cnewer "$1" -print0
+        }
+
+        make_apt_fast_on_a_runner_that_is_thrown_away
+        before=$(mktemp)
+        marker=$(mktemp)
+        packages > "$before"
+        $PLAYWRIGHT install-deps $BROWSERS
+
+        changed=$(packages | comm -13 "$before" - | cut -d ' ' -f 1)
+        echo "$(wc -w <<< "$changed") packages changed"
+        # The tar is in the POSIX format, which keeps the times to the nanosecond.
+        {
+          changed_next_to_the_files_of_the_packages "$changed" "$marker"
+          changed_where_every_install_writes "$marker"
+        } | sort -zu | sudo tar --format=posix --null --no-recursion -T - -cf ~/playwright-deps.tar
+        sudo chown "$(id -u):$(id -g)" ~/playwright-deps.tar
+        ls -l ~/playwright-deps.tar
+
+    - name: Install the browsers (from the cache, they are there already)
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        BROWSERS: ${{ inputs.browsers }}
+        PLAYWRIGHT: ${{ inputs.playwright }}
+      run: $PLAYWRIGHT install $BROWSERS
+    - name: Start each browser once, to keep what its first start writes (GStreamer, Mesa, fontconfig)
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        BROWSERS: ${{ inputs.browsers }}
+        PLAYWRIGHT: ${{ inputs.playwright }}
+      run: |
+        for browser in $BROWSERS; do
+          $PLAYWRIGHT screenshot --browser "${browser%-headless-shell}" \
+            'data:text/html,<canvas></canvas><p>hello こんにちは</p>' "$RUNNER_TEMP/start-$browser.png"
+        done
+    - if: steps.cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cache/ms-playwright
+          ~/.cache/fontconfig
+          ~/.cache/gstreamer-1.0
+          ~/.cache/mesa_shader_cache
+          ~/playwright-deps.tar
+        key: ${{ steps.key.outputs.key }}

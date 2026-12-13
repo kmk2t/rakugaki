@@ -1,0 +1,114 @@
+name: Release
+
+# A push of a tag made with GITHUB_TOKEN starts no workflow,
+# so Publish is started with workflow_dispatch, which GITHUB_TOKEN may do.
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: How to raise the version (patch unless minor or major was asked for)
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+      dry_run:
+        description: true runs the checks and shows the next tag only (no tag, no publish). It may run on any branch.
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  guard:
+    name: from main only (but a dry run)
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - if: ${{ github.ref != 'refs/heads/main' && !inputs.dry_run }}
+        run: |
+          echo "::error::run release.yml on main (the ref is ${GITHUB_REF})"
+          exit 1
+
+  # A called workflow gets no more permissions than the job that calls it: without every permission
+  # that a job of ci.yml asks for, Release does not start.
+  ci:
+    needs: guard
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+    with:
+      full: true
+
+  tag:
+    name: next tag, and Publish on it
+    needs: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - name: Pick the next tag
+        id: next
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUMP: ${{ inputs.bump }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" --paginate \
+            --jq '.[] | select(.ref | test("^refs/tags/v[0-9]+\\.[0-9]+\\.[0-9]+$")) | "\(.object.sha) \(.ref | ltrimstr("refs/tags/"))"' \
+            > "$RUNNER_TEMP/tags.txt"
+          latest=$(cut -d ' ' -f 2 "$RUNNER_TEMP/tags.txt" | sort -V | tail -n 1)
+          if [ -z "$latest" ]; then
+            tag=v0.0.1
+          else
+            IFS=. read -r major minor patch <<< "${latest#v}"
+            case "$BUMP" in
+              major) tag="v$((major + 1)).0.0" ;;
+              minor) tag="v${major}.$((minor + 1)).0" ;;
+              patch) tag="v${major}.${minor}.$((patch + 1))" ;;
+              *) echo "::error::bump is patch, minor or major (${BUMP})"; exit 1 ;;
+            esac
+          fi
+          existing=$(awk -v sha="$GITHUB_SHA" '$1 == sha { print $2 }' "$RUNNER_TEMP/tags.txt" | sort -V | tail -n 1)
+          {
+            echo "tag=$tag"
+            echo "existing=$existing"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo "## Release"
+            echo ""
+            echo "| | |"
+            echo "| --- | --- |"
+            echo "| latest tag | ${latest:-none} |"
+            echo "| bump | ${BUMP} |"
+            echo "| next tag | \`${tag}\` |"
+            echo "| commit | \`${GITHUB_SHA}\` |"
+            echo "| dry run | ${DRY_RUN} |"
+            if [ -n "$existing" ]; then echo "| this commit's tag | ${existing} |"; fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice title=next tag::${tag} (latest ${latest:-none}, bump ${BUMP}, dry run ${DRY_RUN}, commit ${GITHUB_SHA:0:7}${existing:+, already tagged ${existing}})"
+
+      - name: Stop when this commit has a tag already
+        if: ${{ !inputs.dry_run && steps.next.outputs.existing != '' }}
+        env:
+          EXISTING: ${{ steps.next.outputs.existing }}
+        run: |
+          echo "::error::this commit is ${EXISTING} already. To publish it again: gh workflow run publish.yml --ref ${EXISTING}"
+          exit 1
+
+      - name: Make the tag, and start Publish on it
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.next.outputs.tag }}
+        run: |
+          set -euo pipefail
+          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/$TAG" -f "sha=$GITHUB_SHA" > /dev/null
+          gh workflow run publish.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG"
+          echo "made the tag ${TAG} and started Publish on it: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/workflows/publish.yml" >> "$GITHUB_STEP_SUMMARY"

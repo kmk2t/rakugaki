@@ -14,7 +14,7 @@
 <p align="center"><a href="https://github.com/kmk2t/rakugaki/blob/main/README.ja.md">日本語</a></p>
 
 <p align="center">
-  <img src="../media/demo.gif" width="900" alt="The agent runs the command, the user sketches a dashboard in the browser and presses Done, and the command prints the path of the PNG">
+  <img src="https://raw.githubusercontent.com/kmk2t/rakugaki/main/media/demo.gif" width="900" alt="The agent runs the command, the user sketches a dashboard in the browser and presses Done, and the command prints the path of the PNG">
 </p>
 
 rakugaki is a Claude Code plugin with one skill: when a layout, a shape or a diagram is hard to put into words, Claude asks you to draw it. Everything stays on your machine: the page is served from your computer, nothing is uploaded, and there is no telemetry.
@@ -27,8 +27,6 @@ In Claude Code, add the marketplace and install the plugin. There is nothing to 
 /plugin marketplace add kmk2t/rakugaki
 /plugin install rakugaki@rakugaki
 ```
-
-The repository is private for now, so only those who can read it can add it (Claude Code clones it with your git credentials: an SSH key, or `gh auth setup-git`).
 
 Or put it in your user settings (`~/.claude/settings.json`), and the next session installs it:
 
@@ -67,7 +65,7 @@ Claude also offers it by itself when it is about to ask you a question about pos
 3. **You press Done, and Claude reads the drawing.** The command saves a PNG and exits; Claude tells you what it understood and asks whether that is what you meant. **Cancel** stops without a drawing.
 
 <p align="center">
-  <img src="../media/phone.png" width="900" alt="The drawing page on a computer shows the URL to open on a phone; the same page on a phone, held sideways, with the sketch drawn by finger">
+  <img src="https://raw.githubusercontent.com/kmk2t/rakugaki/main/media/phone.png" width="900" alt="The drawing page on a computer shows the URL to open on a phone; the same page on a phone, held sideways, with the sketch drawn by finger">
 </p>
 
 What comes back is a PNG in the folder Claude works in, named after the time and the title (`20261206-022530-Sketch-the-dashboard-layout.png`; a file of the same name is never replaced), and [an SVG](https://github.com/kmk2t/rakugaki/blob/main/media/example.svg) with one `<path>` per stroke when Claude needs exact positions and sizes. The command prints:
@@ -80,7 +78,7 @@ strokes=12
 In a git repository the files show up as untracked files: add `/[0-9]*-*.png` and `/[0-9]*-*.svg` to `.gitignore` ([Safety](https://github.com/kmk2t/rakugaki/blob/main/docs/rakugaki.md#safety)).
 
 <p align="center">
-  <img src="../media/example.png" width="520" alt="A rough dashboard layout drawn in rakugaki: a sidebar, three cards, a chart, and a red circle around the third card">
+  <img src="https://raw.githubusercontent.com/kmk2t/rakugaki/main/media/example.png" width="520" alt="A rough dashboard layout drawn in rakugaki: a sidebar, three cards, a chart, and a red circle around the third card">
 </p>
 
 While it is open, the page is reachable from your local network to anyone who knows the URL, so do not use it on a shared or public Wi-Fi ([Safety](https://github.com/kmk2t/rakugaki/blob/main/docs/rakugaki.md#safety)). When the phone cannot open the URL, see [Troubleshooting](https://github.com/kmk2t/rakugaki/blob/main/docs/rakugaki.md#troubleshooting).
@@ -132,7 +130,7 @@ Claude picks these for you; they are here for running `rakugaki` yourself or fro
 ## More
 
 - [The manual](https://github.com/kmk2t/rakugaki/blob/main/docs/rakugaki.md): the options, the output, the exit codes, [Safety](https://github.com/kmk2t/rakugaki/blob/main/docs/rakugaki.md#safety) and [Troubleshooting](https://github.com/kmk2t/rakugaki/blob/main/docs/rakugaki.md#troubleshooting).
-- [How it is built and why](https://github.com/kmk2t/rakugaki/blob/main/docs/design.md), [the build and the checks](https://github.com/kmk2t/rakugaki/blob/main/CONTRIBUTING.md), and [reporting a security problem](https://github.com/kmk2t/rakugaki/blob/main/SECURITY.md).
+- [What changed in each version](https://github.com/kmk2t/rakugaki/blob/main/CHANGELOG.md), [how it is built and checked](https://github.com/kmk2t/rakugaki/blob/main/CONTRIBUTING.md), and [reporting a security problem](https://github.com/kmk2t/rakugaki/blob/main/SECURITY.md).
 
 ## License
 
