@@ -12,9 +12,9 @@ rakugaki --open --title "Sketch the dashboard layout"
 
 The command comes with the plugin: the plugin carries it built, in its `bin/`, and Claude Code puts that folder on the `PATH` of Claude's Bash tool while the plugin is on. There is nothing else to install; it needs Node.js 22 or later. To install the plugin, see [Install](../README.md#install).
 
-To run it from your own terminal too, clone this repository and link it with [Bun](https://bun.sh): `git clone https://github.com/kmk2t/rakugaki.git && cd rakugaki/plugin && bun link`.
+To run it from your own terminal too, or from another agent, install the npm package [`rakugaki`](https://www.npmjs.com/package/rakugaki): `npm install -g rakugaki`. Or run it once without installing it: `npx rakugaki`. It is the same command as the one in the plugin.
 
-- **Updates.** The plugin has no version number, so Claude Code takes the commit of `main` as its version and updates it (with `autoUpdate`) when the plugin changes. The command is a part of the plugin, so it is updated with it.
+- **Updates.** The plugin has no version number, so Claude Code takes the commit of `main` as its version and updates it (with `autoUpdate`) when the plugin changes. The command is a part of the plugin, so it is updated with it. The npm package has versions ([CHANGELOG](../CHANGELOG.md)); update it with `npm install -g rakugaki@latest`.
 - **Keep the marketplace source.** Once you have set the `source` of `extraKnownMarketplaces.rakugaki`, do not change it: a marketplace whose source no longer matches the one installed is "added but ignored". To move it, give it a new name.
 - **Settings from a dotfiles repository.** Add the same keys there. The settings name only the marketplace and the plugin, so they hold nothing secret.
 - **The page's language.** The drawing page is in English, and in Japanese when the browser's language is Japanese.
