@@ -33,7 +33,7 @@ jobs:
 
   browser:
     name: browser tests (Chromium)
-    if: ${{ inputs.full }}
+    if: ${{ inputs.full || github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
