@@ -1,6 +1,5 @@
 // The last step of `bun run build`: makes the page one dist/index.html (its script and style inline) and
 // merges the license texts of the page into dist/THIRD-PARTY-LICENSES.
-//   node scripts/assemble.mjs
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";

@@ -1,6 +1,3 @@
-// Checks the plugin: no version in plugin.json (the marketplace names it), it carries the built command
-// (bin/rakugaki and dist/) and no hook, and the skill runs `rakugaki --title`. The marketplace and the READMEs at
-// the root of the repository are checked by `bun run docs:check` there.
 //   node scripts/plugin-check.mjs
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";

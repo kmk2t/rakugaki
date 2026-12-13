@@ -1,6 +1,6 @@
 // Writes the generated parts of the docs: the tables of the options and the exit codes (from
 // plugin/src/options.ts) in the manuals, and the settings that install the plugin (from the marketplace and
-// package.json) in the READMEs. Also checks the marketplace (the npm package, at a released version), that the READMEs
+// package.json) in the READMEs. Also checks the marketplace, that the READMEs
 // install the plugin from it, and that the manuals match the command.
 //   node scripts/docs.mjs [--check]
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
