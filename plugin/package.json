@@ -65,7 +65,7 @@
     "@biomejs/biome": "2.6.10",
     "@types/node": "26.6.11",
     "@vitest/browser-playwright": "5.1.2",
-    "knip": "6.51.1",
+    "knip": "6.52.0",
     "path2draw": "0.0.4",
     "playwright": "1.65.2",
     "tsdown": "0.23.8",
