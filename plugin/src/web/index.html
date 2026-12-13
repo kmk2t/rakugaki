@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231d4ed8'/%3E%3Cpath d='M6 21c3-10 5-10 7-3s4 6 6-2 4-6 7-2' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E"
+    />
+    <title>rakugaki</title>
+    <style>
+      :root {
+        --ink: #111827;
+        --line: #9ca3af;
+        --bar: #ffffff;
+        --accent: #1d4ed8;
+        --on-accent: #ffffff;
+        color: var(--ink);
+        font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif;
+      }
+      html, body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        overscroll-behavior: none;
+        touch-action: none;
+        -webkit-user-select: none;
+        user-select: none;
+        -webkit-touch-callout: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+      body {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        background: var(--bar);
+      }
+
+      #bar {
+        flex: none;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 8px
+          max(12px, env(safe-area-inset-left));
+        border-bottom: 1px solid #e5e7eb;
+        background: var(--bar);
+      }
+      #message {
+        flex: 1 1 96px;
+        min-width: 0;
+        margin: 0;
+        font-size: 15px;
+        line-height: 1.4;
+        overflow-wrap: anywhere;
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 4;
+        overflow: hidden;
+      }
+      #message[hidden] { display: none; }
+      #actions, #session-actions { flex: none; display: flex; gap: 8px; margin-inline-start: auto; }
+      #actions { flex-wrap: wrap; }
+      @media (width < 600px) {
+        #bar { flex-wrap: wrap; gap: 8px; }
+        #message { flex-basis: 100%; }
+        #actions { width: 100%; }
+      }
+      @media (width >= 600px) and (height < 420px) {
+        #message { -webkit-line-clamp: 2; }
+      }
+
+      :where(#bar, dialog) button {
+        box-sizing: border-box;
+        font: inherit;
+        color: inherit;
+        margin: 0;
+        border: 2px solid transparent;
+        border-radius: 10px;
+        background: transparent;
+        touch-action: manipulation;
+        cursor: pointer;
+      }
+      dialog button { min-width: 96px; height: 48px; padding: 0 16px; font-size: 16px; font-weight: 700; }
+      :where(#bar, dialog) button:disabled { cursor: default; }
+      :where(#bar, dialog) button:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+      #actions button { flex: none; }
+      #cancel,
+      #done {
+        min-width: 80px;
+        height: 44px;
+        padding: 0 14px;
+        font-weight: 700;
+        white-space: nowrap;
+      }
+      #paper-swap, #paper-size, #cancel { height: 44px; font-size: 15px; border-color: var(--line); }
+      #paper-swap { width: 44px; padding: 0; }
+      #paper-swap :where(svg) { display: block; margin: auto; }
+      #paper-size { padding: 0 10px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+      #paper-swap:disabled, #paper-size:disabled, #cancel:disabled { opacity: 0.38; }
+      #done {
+        font-size: 17px;
+        background: var(--accent);
+        color: var(--on-accent);
+      }
+      #done:disabled { background: #c3cee6; }
+      @media (width < 360px) {
+        #actions, #session-actions { column-gap: 4px; }
+        #cancel, #done { min-width: 64px; padding-inline: 8px; }
+        #paper-size { font-size: 13px; }
+      }
+
+      #lan {
+        flex: 0 1 auto;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+        max-width: min(360px, 100%);
+        font-size: 12px;
+        line-height: 1.4;
+        color: #4b5563;
+      }
+      #lan[hidden] { display: none; }
+      #lan-text { min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 3px; }
+      #lan-url {
+        padding: 2px 5px;
+        border-radius: 5px;
+        background: #f3f4f6;
+        font: 11px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace;
+        overflow-wrap: anywhere;
+        user-select: all;
+      }
+      #lan-copy { height: 28px; font-size: 12px; font-weight: 700; border-color: var(--line); }
+      body:not([data-state="idle"]) #lan { display: none; }
+
+      #stage {
+        position: relative;
+        flex: 1;
+        min-height: 0;
+        display: flex;
+      }
+      #app { flex: 1; min-width: 0; min-height: 0; }
+
+      #status {
+        position: absolute;
+        top: 8px;
+        left: 8px;
+        right: 8px;
+        z-index: 3;
+        width: fit-content;
+        margin: 0 auto;
+        padding: 8px 14px;
+        border-radius: 999px;
+        background: var(--ink);
+        color: #fff;
+        font-size: 14px;
+        font-weight: 600;
+        text-align: center;
+        pointer-events: none;
+      }
+      #status:empty { display: none; }
+      body[data-state="failed"] #status { background: #991b1b; }
+      body[data-state="sent"] #status,
+      body[data-state="cancelled"] #status,
+      body[data-state="expired"] #status {
+        inset: 0;
+        width: auto;
+        border-radius: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        background: rgba(17, 24, 39, 0.82);
+        flex-direction: column;
+        gap: 14px;
+        font-size: 18px;
+        line-height: 1.6;
+        pointer-events: auto;
+      }
+      body[data-state="sent"] #status::before {
+        content: "";
+        flex: none;
+        width: 64px;
+        height: 64px;
+        border-radius: 50%;
+        background: #16a34a
+          url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12 5 5 9-10'/%3E%3C/svg%3E")
+          center / 34px no-repeat;
+      }
+
+      dialog {
+        box-sizing: border-box;
+        border: 0;
+        border-radius: 14px;
+        padding: 20px;
+        width: min(320px, calc(100vw - 32px));
+        color: var(--ink);
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+      }
+      dialog:modal { overscroll-behavior: contain; }
+      dialog::backdrop {
+        background: rgba(17, 24, 39, 0.5);
+        overflow: hidden;
+        overscroll-behavior: contain;
+      }
+      dialog p { margin: 0 0 16px; font-size: 16px; line-height: 1.5; }
+      .dialog-actions { display: flex; gap: 8px; justify-content: flex-end; }
+      #confirm-no, #paper-back { border-color: var(--line); }
+      #confirm-yes, #paper-apply { background: var(--accent); color: var(--on-accent); }
+      #paper-apply:disabled { background: #c3cee6; color: var(--ink); }
+      #paper-heading { margin: 0 0 16px; font-size: 18px; }
+      .paper-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+      .paper-fields label { display: grid; gap: 4px; }
+      .paper-fields input {
+        box-sizing: border-box;
+        width: 100%;
+        min-width: 0;
+        min-height: 44px;
+        border: 2px solid var(--line);
+        border-radius: 10px;
+        padding: 0 8px;
+        font: inherit;
+        font-size: 16px;
+        color: inherit;
+        touch-action: manipulation;
+        -webkit-user-select: text;
+        user-select: text;
+      }
+      .paper-fields input:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+      .paper-fields input[aria-invalid="true"] { border-color: #991b1b; }
+      #paper-range, #paper-error { margin-top: 12px; font-size: 14px; }
+      #paper-error { color: #991b1b; }
+      #paper-error:empty { margin: 0; }
+      /* Near the top, the fields and Apply stay above the on-screen keyboard. */
+      @media (pointer: coarse) {
+        #paper-dialog:modal { margin-block: max(16px, 8vh) auto; }
+      }
+    </style>
+  </head>
+  <body data-state="idle">
+    <header id="bar">
+      <div id="lan" hidden>
+        <div id="lan-text">
+          <span data-t="lanHint"></span>
+          <code id="lan-url"></code>
+          <button id="lan-copy" type="button" data-t="copy"></button>
+        </div>
+      </div>
+      <p id="message" hidden></p>
+      <div id="actions">
+        <button id="paper-swap" type="button" hidden disabled>
+          <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none"
+            stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="10" height="7" rx="1" />
+            <rect x="14" y="11" width="7" height="10" rx="1" />
+            <path d="M16 4a4 4 0 0 1 4 4m-2-1 2 2 2-2M9 20a4 4 0 0 1-4-4m-2 1 2-2 2 2" />
+          </svg>
+        </button>
+        <button id="paper-size" type="button" aria-haspopup="dialog" hidden disabled></button>
+        <div id="session-actions">
+          <button id="cancel" type="button" data-t="cancel"></button>
+          <button id="done" type="button" data-t="done"></button>
+        </div>
+      </div>
+    </header>
+
+    <main id="stage">
+      <div id="app"></div>
+      <p id="status" role="status" aria-live="polite"></p>
+    </main>
+
+    <dialog id="confirm" aria-labelledby="confirm-question">
+      <p id="confirm-question"></p>
+      <div class="dialog-actions">
+        <button id="confirm-no" type="button" data-t="no"></button>
+        <button id="confirm-yes" type="button"></button>
+      </div>
+    </dialog>
+
+    <dialog id="paper-dialog" aria-labelledby="paper-heading">
+      <h2 id="paper-heading" data-t="paperSize">Paper size</h2>
+      <form id="paper-form">
+        <div class="paper-fields">
+          <label for="paper-width">
+            <span data-t="paperWidth">Width</span>
+            <input id="paper-width" type="number" inputmode="numeric" step="1" required autofocus
+              aria-describedby="paper-range" />
+          </label>
+          <label for="paper-height">
+            <span data-t="paperHeight">Height</span>
+            <input id="paper-height" type="number" inputmode="numeric" step="1" required
+              aria-describedby="paper-range" />
+          </label>
+        </div>
+        <p id="paper-range"></p>
+        <p id="paper-error" role="alert"></p>
+        <div class="dialog-actions">
+          <button id="paper-back" type="button" data-t="no"></button>
+          <button id="paper-apply" type="submit" data-t="paperApply"></button>
+        </div>
+      </form>
+    </dialog>
+
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

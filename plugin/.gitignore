@@ -1,0 +1,8 @@
+node_modules
+dist-web
+coverage
+__diff__
+test-results
+playwright-report
+.vitest
+*.tgz

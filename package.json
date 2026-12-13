@@ -1,0 +1,38 @@
+{
+  "name": "rakugaki-workspace",
+  "private": true,
+  "description": "Let your coding agent ask you for a sketch: a local drawing page in your browser or on your phone, read back as a PNG.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kmk2t/rakugaki.git"
+  },
+  "type": "module",
+  "workspaces": [
+    "plugin"
+  ],
+  "scripts": {
+    "build": "bun run --cwd plugin build",
+    "lint": "biome check --error-on-warnings .",
+    "format": "biome check --write . && bun run --cwd plugin format",
+    "docs": "node scripts/docs.mjs",
+    "docs:check": "node scripts/docs.mjs --check",
+    "check": "bun run --cwd plugin check && bun run lint && bun run docs:check",
+    "check:browser": "bun run --cwd plugin check:browser"
+  },
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": ">=24",
+      "onFail": "warn"
+    }
+  },
+  "packageManager": "bun@1.4.5",
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10",
+    "playwright": "1.65.2"
+  },
+  "trustedDependencies": [
+    "esbuild"
+  ]
+}

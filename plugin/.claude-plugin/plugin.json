@@ -1,0 +1,9 @@
+{
+  "name": "rakugaki",
+  "description": "Let Claude ask you for a quick sketch when words fall short. Draw in the browser, on your phone or your computer; Claude reads it as a PNG. Runs locally, uploads nothing.",
+  "author": { "name": "kmk2t" },
+  "homepage": "https://github.com/kmk2t/rakugaki#readme",
+  "repository": "https://github.com/kmk2t/rakugaki",
+  "license": "MIT",
+  "keywords": ["sketch", "drawing", "wireframe", "whiteboard", "ui", "layout", "diagram"]
+}

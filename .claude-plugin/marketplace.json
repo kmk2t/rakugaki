@@ -1,0 +1,14 @@
+{
+  "name": "rakugaki",
+  "owner": { "name": "kmk2t" },
+  "metadata": {
+    "description": "The Claude Code plugin rakugaki: let Claude ask you for a sketch."
+  },
+  "plugins": [
+    {
+      "name": "rakugaki",
+      "source": "./plugin",
+      "description": "Let Claude ask you for a quick sketch when words fall short. Draw in the browser, on your phone or your computer; Claude reads it as a PNG. Runs locally, uploads nothing."
+    }
+  ]
+}

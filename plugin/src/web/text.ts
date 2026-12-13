@@ -1,0 +1,83 @@
+export type Lang = "ja" | "en";
+
+export function pickLang(language: string | undefined): Lang {
+  return (language ?? "").toLowerCase().startsWith("ja") ? "ja" : "en";
+}
+
+const ja = {
+  title: "ラフを描く",
+  hint: "指かペンで描いてください",
+  hintMouse: "マウスかペンで描いてください",
+  hintScroll: "指かペンで描く。2 本指でスクロール",
+  hintScrollMouse: "マウスかペンで描く。ホイールでスクロール",
+  markUp: "直したいところに書き込んでください",
+  lanHint: "下の URL をスマホで開くと、スマホで描けます",
+  copy: "URL をコピー",
+  copied: "コピーしました",
+  black: "黒",
+  red: "赤",
+  blue: "青",
+  green: "緑",
+  thin: "細い",
+  thick: "太い",
+  undo: "取り消し",
+  redo: "やり直し",
+  clear: "全消し",
+  emptyQuestion: "まだ何も描いていません。このまま送りますか？",
+  emptyYes: "送る",
+  no: "やめる",
+  paperSwap: "縦横を入れ替える",
+  paperSize: "紙の大きさ",
+  paperWidth: "幅",
+  paperHeight: "高さ",
+  paperRange: "{min}〜{max} の整数で入れてください",
+  paperApply: "変える",
+  done: "Done",
+  cancel: "Cancel",
+  sending: "送っています…",
+  sent: "送りました。閉じてよいです",
+  cancelled: "やめました。閉じてよいです",
+  expired: "時間切れです。閉じてよいです",
+  failed: "送れませんでした。もう一度押してください",
+};
+
+export type Text = Record<keyof typeof ja, string>;
+
+const en: Text = {
+  title: "Draw a sketch",
+  hint: "Draw with your finger or pen",
+  hintMouse: "Draw with your mouse or pen",
+  hintScroll: "Draw with your finger or pen. Scroll with two fingers.",
+  hintScrollMouse: "Draw with your mouse or pen. Scroll with the wheel.",
+  markUp: "Mark up what you want changed",
+  lanHint: "Open the URL below on your phone to draw there",
+  copy: "Copy URL",
+  copied: "Copied",
+  black: "Black",
+  red: "Red",
+  blue: "Blue",
+  green: "Green",
+  thin: "Thin",
+  thick: "Thick",
+  undo: "Undo",
+  redo: "Redo",
+  clear: "Clear",
+  emptyQuestion: "You have not drawn anything yet. Send it anyway?",
+  emptyYes: "Send",
+  no: "Back",
+  paperSwap: "Swap width and height",
+  paperSize: "Paper size",
+  paperWidth: "Width",
+  paperHeight: "Height",
+  paperRange: "Enter whole numbers from {min} to {max}",
+  paperApply: "Apply",
+  done: "Done",
+  cancel: "Cancel",
+  sending: "Sending…",
+  sent: "Sent. You can close this page.",
+  cancelled: "Cancelled. You can close this page.",
+  expired: "Time is up. You can close this page.",
+  failed: "Could not send. Press Done again.",
+};
+
+export const TEXT: Record<Lang, Text> = { ja, en };

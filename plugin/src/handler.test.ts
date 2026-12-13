@@ -1,0 +1,367 @@
+import { describe, expect, it } from "vitest";
+import { pngHeader } from "../testing/images.ts";
+import {
+  createHandler,
+  type HandlerOptions,
+  MAX_BODY_BYTES,
+  newToken,
+  type Req,
+  tokenMatches,
+} from "./handler.ts";
+
+const TOKEN = "tok_123";
+const HOST = "127.0.0.1:5000";
+const svgOf = (width: number, height: number, viewBox = `0 0 ${width} ${height}`) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${viewBox}"><path d="M0 0L9 9" fill="none" stroke="#000"/></svg>`;
+const SVG = svgOf(1280, 960);
+const PNG = pngHeader(1280, 960).toString("base64");
+
+function setup(extra: Pick<HandlerOptions, "requirePng" | "size"> = {}) {
+  const accepted: { svg: string; strokes: number; png?: Uint8Array }[] = [];
+  const cancelled = { count: 0 };
+  const handler = createHandler({
+    token: TOKEN,
+    html: "<html>screen</html>",
+    allowedHosts: [HOST, "localhost:5000"],
+    ...extra,
+    async accept(svg, strokes, png) {
+      accepted.push({ svg, strokes, png });
+    },
+    cancel() {
+      cancelled.count++;
+    },
+  });
+  return { handler, accepted, cancelled };
+}
+
+const post = (over: Partial<Req> = {}, body: unknown = { svg: SVG, png: PNG }): Req => ({
+  method: "POST",
+  url: `/done?t=${TOKEN}`,
+  headers: { host: HOST },
+  body: new TextEncoder().encode(typeof body === "string" ? body : JSON.stringify(body)),
+  ...over,
+});
+
+const get = (url: string, headers: Req["headers"] = { host: HOST }): Req => ({
+  method: "GET",
+  url,
+  headers,
+  body: new Uint8Array(),
+});
+
+describe("GET", () => {
+  it("serves the screen and config with the token", async () => {
+    const { handler } = setup();
+    const page = await handler.handle(get(`/?t=${TOKEN}`));
+    expect(page.status).toBe(200);
+    expect(page.body).toBe("<html>screen</html>");
+    expect(page.headers?.["cache-control"]).toBe("no-store");
+    const config = await handler.handle(get(`/config?t=${TOKEN}`));
+    expect(JSON.parse(String(config.body ?? ""))).toEqual({
+      width: 1280,
+      height: 960,
+      size: { min: 100, max: 4000 },
+    });
+  });
+
+  it("/config has the time left, never below 0", async () => {
+    let left = 4_200;
+    const handler = createHandler({
+      token: TOKEN,
+      html: "",
+      allowedHosts: [HOST],
+      timeLeftMs: () => left,
+      async accept() {},
+      cancel() {},
+    });
+    const timeLeft = async () =>
+      JSON.parse(String((await handler.handle(get(`/config?t=${TOKEN}`))).body)).timeLeftMs;
+    expect(await timeLeft()).toBe(4_200);
+    left = -30;
+    expect(await timeLeft()).toBe(0);
+  });
+
+  it.each(["/", "/?t=wrong", "/?t=", "/?t=tok_12", "/config", "/config?t=x"])(
+    "404 without a valid token: %s",
+    async (url) => {
+      const { handler } = setup();
+      expect((await handler.handle(get(url))).status).toBe(404);
+    },
+  );
+
+  it("404 for an unknown path", async () => {
+    const { handler } = setup();
+    expect((await handler.handle(get(`/etc/passwd?t=${TOKEN}`))).status).toBe(404);
+  });
+
+  it("403 for a different Host (DNS rebinding)", async () => {
+    const { handler } = setup();
+    expect((await handler.handle(get(`/?t=${TOKEN}`, { host: "evil.example:5000" }))).status).toBe(
+      403,
+    );
+    expect((await handler.handle(get(`/?t=${TOKEN}`, {}))).status).toBe(403);
+    expect((await handler.handle(get(`/?t=${TOKEN}`, { host: "127.0.0.1:5001" }))).status).toBe(
+      403,
+    );
+  });
+});
+
+describe("POST /done", () => {
+  it.each([
+    [960, 1280],
+    [2000, 3000],
+    [100, 100],
+    [4000, 4000],
+  ])("accepts matching SVG and PNG at %i×%i", async (width, height) => {
+    const { handler } = setup();
+    const body = { svg: svgOf(width, height), png: pngHeader(width, height).toString("base64") };
+    expect((await handler.handle(post({}, body))).status).toBe(200);
+  });
+
+  it.each([
+    [99, 100],
+    [4001, 100],
+    [100, 100.5],
+  ])("rejects a paper size of %i×%s", async (width, height) => {
+    const { handler } = setup();
+    const res = await handler.handle(post({}, { svg: svgOf(width, height), png: PNG }));
+    expect(res).toMatchObject({ status: 400, body: "size must be from 100 to 4000 on each side" });
+  });
+
+  it("rejects a viewBox that differs from the selected paper size", async () => {
+    const { handler } = setup();
+    const res = await handler.handle(post({}, { svg: svgOf(1280, 960, "0 0 960 960"), png: PNG }));
+    expect(res.status).toBe(400);
+  });
+
+  it("only accepts the configured size with --size", async () => {
+    const size = { width: 800, height: 600 };
+    const { handler } = setup({ size });
+    const config = await handler.handle(get(`/config?t=${TOKEN}`));
+    expect(JSON.parse(String(config.body))).toEqual(size);
+    expect((await handler.handle(post())).status).toBe(400);
+    const body = { svg: svgOf(800, 600), png: pngHeader(800, 600).toString("base64") };
+    expect((await handler.handle(post({}, body))).status).toBe(200);
+  });
+
+  it("accepts a valid SVG and PNG once", async () => {
+    const { handler, accepted } = setup();
+    const res = await handler.handle(post());
+    expect(res.status).toBe(200);
+    expect(accepted).toHaveLength(1);
+    expect(accepted[0]?.svg).toBe(SVG);
+    expect(accepted[0]?.strokes).toBe(1);
+    expect(Buffer.from(accepted[0]?.png as Uint8Array).equals(pngHeader(1280, 960))).toBe(true);
+    const again = await handler.handle(post());
+    expect(again.status).toBe(409);
+    expect(accepted).toHaveLength(1);
+  });
+
+  it("accepts an Origin equal to the Host", async () => {
+    const { handler } = setup();
+    const res = await handler.handle(post({ headers: { host: HOST, origin: `http://${HOST}` } }));
+    expect(res.status).toBe(200);
+  });
+
+  it("403 without a token or with a wrong token", async () => {
+    const { handler, accepted } = setup();
+    expect((await handler.handle(post({ url: "/done" }))).status).toBe(403);
+    expect((await handler.handle(post({ url: "/done?t=nope" }))).status).toBe(403);
+    expect(accepted).toHaveLength(0);
+  });
+
+  it("403 for another Origin", async () => {
+    const { handler, accepted } = setup();
+    for (const origin of ["http://evil.example", "https://127.0.0.1:5000", "null"]) {
+      const res = await handler.handle(post({ headers: { host: HOST, origin } }));
+      expect(res.status).toBe(403);
+    }
+    expect(accepted).toHaveLength(0);
+  });
+
+  it("403 for another Host", async () => {
+    const { handler } = setup();
+    expect((await handler.handle(post({ headers: { host: "evil:5000" } }))).status).toBe(403);
+  });
+
+  it("413 for a body over 5 MB", async () => {
+    const { handler, accepted } = setup();
+    const big = "x".repeat(MAX_BODY_BYTES + 1);
+    expect((await handler.handle(post({}, big))).status).toBe(413);
+    expect(accepted).toHaveLength(0);
+  });
+
+  it("400 for bad JSON, a missing svg, an invalid SVG, and a missing or invalid PNG without consuming the single chance", async () => {
+    const { handler, accepted } = setup();
+    expect((await handler.handle(post({}, "not json"))).status).toBe(400);
+    expect((await handler.handle(post({}, {}))).status).toBe(400);
+    expect((await handler.handle(post({}, { svg: 5, png: PNG }))).status).toBe(400);
+    expect((await handler.handle(post({}, { svg: "<svg><script/></svg>", png: PNG }))).status).toBe(
+      400,
+    );
+    expect((await handler.handle(post({}, { svg: SVG }))).status).toBe(400);
+    expect((await handler.handle(post({}, { svg: SVG, png: 123 }))).status).toBe(400);
+    expect((await handler.handle(post({}, { svg: SVG, png: "not-base64!!" }))).status).toBe(400);
+    expect(
+      (await handler.handle(post({}, { svg: SVG, png: Buffer.from("not png").toString("base64") })))
+        .status,
+    ).toBe(400);
+    expect(
+      (await handler.handle(post({}, { svg: SVG, png: pngHeader(640, 480).toString("base64") })))
+        .status,
+    ).toBe(400);
+    expect(accepted).toHaveLength(0);
+    expect((await handler.handle(post())).status).toBe(200);
+  });
+
+  it("allows omitting png when requirePng is false", async () => {
+    const { handler, accepted } = setup({ requirePng: false });
+    expect((await handler.handle(post({}, { svg: SVG }))).status).toBe(200);
+    expect(accepted).toEqual([{ svg: SVG, strokes: 1, png: undefined }]);
+  });
+
+  it("400 for invalid UTF-8", async () => {
+    const { handler } = setup();
+    const res = await handler.handle(post({ body: new Uint8Array([0x7b, 0xff, 0xfe, 0x7d]) }));
+    expect(res.status).toBe(400);
+  });
+
+  it("500 when saving fails", async () => {
+    const handler = createHandler({
+      token: TOKEN,
+      html: "",
+      allowedHosts: [HOST],
+      cancel() {},
+      accept: async () => {
+        throw new Error("disk");
+      },
+    });
+    expect((await handler.handle(post())).status).toBe(500);
+  });
+
+  it("404 for other methods and paths", async () => {
+    const { handler } = setup();
+    expect((await handler.handle(post({ method: "PUT" }))).status).toBe(404);
+    expect((await handler.handle(post({ url: `/other?t=${TOKEN}` }))).status).toBe(404);
+  });
+});
+
+describe("POST /cancel", () => {
+  const cancel = (over: Partial<Req> = {}): Req => post({ url: `/cancel?t=${TOKEN}`, ...over }, {});
+
+  it("calls cancel once and then refuses /done", async () => {
+    const { handler, accepted, cancelled } = setup();
+    expect((await handler.handle(cancel())).status).toBe(200);
+    expect(cancelled.count).toBe(1);
+    expect((await handler.handle(cancel())).status).toBe(409);
+    expect((await handler.handle(post())).status).toBe(409);
+    expect(accepted).toHaveLength(0);
+  });
+
+  it("checks the token and the Origin like /done", async () => {
+    const { handler, cancelled } = setup();
+    expect((await handler.handle(cancel({ url: "/cancel?t=wrong" }))).status).toBe(403);
+    const evil = await handler.handle(
+      cancel({ headers: { host: HOST, origin: "http://evil.example" } }),
+    );
+    expect(evil.status).toBe(403);
+    expect(cancelled.count).toBe(0);
+  });
+});
+
+describe("--background", () => {
+  const CSP =
+    "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'self'";
+  const bytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
+
+  function withImage(type: "image/png" | "image/jpeg" = "image/png") {
+    const accepted: string[] = [];
+    const handler = createHandler({
+      token: TOKEN,
+      html: "<html>screen</html>",
+      allowedHosts: [HOST],
+      image: { bytes, type, width: 1440, height: 900 },
+      async accept(svg) {
+        accepted.push(svg);
+      },
+      cancel() {},
+    });
+    return { handler, accepted };
+  }
+
+  it("serves the bytes of the image with the token", async () => {
+    for (const type of ["image/png", "image/jpeg"] as const) {
+      const { handler } = withImage(type);
+      const res = await handler.handle(get(`/image?t=${TOKEN}`));
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual(bytes);
+      expect(res.headers).toMatchObject({
+        "content-type": type,
+        "cache-control": "no-store",
+        "x-content-type-options": "nosniff",
+      });
+    }
+  });
+
+  it.each(["/image", "/image?t=wrong", "/image?t="])("404 without the token: %s", async (url) => {
+    const { handler } = withImage();
+    expect((await handler.handle(get(url))).status).toBe(404);
+  });
+
+  it("404 for /image without --background", async () => {
+    const { handler } = setup();
+    expect((await handler.handle(get(`/image?t=${TOKEN}`))).status).toBe(404);
+  });
+
+  it("/config has the size of the image", async () => {
+    const { handler } = withImage();
+    const config = await handler.handle(get(`/config?t=${TOKEN}`));
+    expect(JSON.parse(String(config.body))).toEqual({
+      width: 1440,
+      height: 900,
+      image: { width: 1440, height: 900, type: "image/png" },
+    });
+  });
+
+  it("keeps the content security policy", async () => {
+    for (const { handler } of [setup(), withImage()]) {
+      const page = await handler.handle(get(`/?t=${TOKEN}`));
+      expect(page.headers?.["content-security-policy"]).toBe(CSP);
+    }
+  });
+
+  it("accepts a drawing of the size of the image only", async () => {
+    const { handler, accepted } = withImage();
+    const of = (w: number, h: number) =>
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><path d="M0 0L9 9" stroke="#c81e1e"/></svg>`;
+    const okPng = pngHeader(1440, 900).toString("base64");
+    expect((await handler.handle(post({}, { svg: of(1280, 960), png: okPng }))).status).toBe(400);
+    expect((await handler.handle(post({}, { svg: of(1440, 901), png: okPng }))).status).toBe(400);
+    expect(
+      (
+        await handler.handle(
+          post({}, { svg: of(1440, 900), png: pngHeader(1280, 960).toString("base64") }),
+        )
+      ).status,
+    ).toBe(400);
+    expect(accepted).toHaveLength(0);
+    expect((await handler.handle(post({}, { svg: of(1440, 900), png: okPng }))).status).toBe(200);
+    expect(accepted).toEqual([of(1440, 900)]);
+  });
+});
+
+describe("token", () => {
+  it("is 16 random bytes in base64url", () => {
+    const t = newToken();
+    expect(t).toMatch(/^[A-Za-z0-9_-]{22}$/);
+    expect(newToken()).not.toBe(t);
+  });
+
+  it("compares by value and never throws on length differences", () => {
+    expect(tokenMatches("abc", "abc")).toBe(true);
+    expect(tokenMatches("abd", "abc")).toBe(false);
+    expect(tokenMatches("ab", "abc")).toBe(false);
+    expect(tokenMatches("abcd", "abc")).toBe(false);
+    expect(tokenMatches(null, "abc")).toBe(false);
+  });
+});
