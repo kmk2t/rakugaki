@@ -46,7 +46,18 @@ Or put it in your user settings (`~/.claude/settings.json`), and the next sessio
 
 <!-- /generated:settings -->
 
-To let Claude run the command without asking each time, also add `"Bash(rakugaki:*)"` to `permissions.allow` there. Updates, and running the command from your own terminal: [Install](docs/rakugaki.md#install) in the manual.
+To let Claude run the command without asking each time, also add `"Bash(rakugaki:*)"` to `permissions.allow` there. How it updates: [Install](docs/rakugaki.md#install) in the manual.
+
+### Without Claude Code
+
+The command is also the npm package [`rakugaki`](https://www.npmjs.com/package/rakugaki), for your own terminal or for another agent ([Use it from another agent](#use-it-from-another-agent)):
+
+```sh
+npm install -g rakugaki
+rakugaki --open --title "Sketch the dashboard layout"
+```
+
+Or run it once without installing it: `npx rakugaki --open --title "Sketch the dashboard layout"`.
 
 ## Ask for a sketch
 
@@ -95,7 +106,7 @@ The screenshot is on your local network like the page, until you press **Done**.
 
 ## Use it from another agent
 
-`rakugaki` is a plain command, so any agent that can run a shell command and look at an image file can use it (put it on your `PATH` as in [Install](docs/rakugaki.md#install)). The command waits until you press **Done**, so the agent must run it in the background (or with a long tool timeout) and then read the `png=` file. Something like this in your `AGENTS.md`, or wherever your agent keeps its instructions, is enough:
+`rakugaki` is a plain command, so any agent that can run a shell command and look at an image file can use it (install it with `npm install -g rakugaki`, as in [Without Claude Code](#without-claude-code)). The command waits until you press **Done**, so the agent must run it in the background (or with a long tool timeout) and then read the `png=` file. Something like this in your `AGENTS.md`, or wherever your agent keeps its instructions, is enough:
 
 ```md
 ## Sketches

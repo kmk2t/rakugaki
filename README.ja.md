@@ -46,7 +46,18 @@ Claude Code で marketplace を足し、プラグインを入れます。ビル�
 
 <!-- /generated:settings -->
 
-Claude が毎回たずねずにコマンドを動かせるようにするには、同じファイルの `permissions.allow` に `"Bash(rakugaki:*)"` も足します。更新のしくみと、自分の端末からコマンドを打つ方法は、説明書の[入れ方](docs/rakugaki.ja.md#入れ方)にあります。
+Claude が毎回たずねずにコマンドを動かせるようにするには、同じファイルの `permissions.allow` に `"Bash(rakugaki:*)"` も足します。更新のしくみは、説明書の[入れ方](docs/rakugaki.ja.md#入れ方)にあります。
+
+### Claude Code を使わないとき
+
+コマンドは npm のパッケージ [`rakugaki`](https://www.npmjs.com/package/rakugaki) としても入れられます。自分の端末から打つときや、ほかのエージェントから使うとき（[ほかのエージェントから使う](#ほかのエージェントから使う)）に使います。
+
+```sh
+npm install -g rakugaki
+rakugaki --open --title "ダッシュボードのレイアウトを描いてください"
+```
+
+入れずに 1 回だけ動かすなら `npx rakugaki --open --title "ダッシュボードのレイアウトを描いてください"` です。
 
 ## 頼み方
 
@@ -95,7 +106,7 @@ rakugaki --open --background shot.png --format both --title "直してほしい�
 
 ## ほかのエージェントから使う
 
-`rakugaki` はふつうのコマンドなので、シェルのコマンドを実行できて、画像ファイルを見られるエージェントなら使えます（説明書の[入れ方](docs/rakugaki.ja.md#入れ方)のとおり `PATH` に入れます）。コマンドは **Done** を押すまで待つので、エージェントにはバックグラウンドで（または長いタイムアウトで）動かし、あとで `png=` のファイルを読ませます。`AGENTS.md` など、エージェントへの指示を書く場所に次のように書いておけば足ります。
+`rakugaki` はふつうのコマンドなので、シェルのコマンドを実行できて、画像ファイルを見られるエージェントなら使えます（[Claude Code を使わないとき](#claude-code-を使わないとき)のとおり `npm install -g rakugaki` で入れます）。コマンドは **Done** を押すまで待つので、エージェントにはバックグラウンドで（または長いタイムアウトで）動かし、あとで `png=` のファイルを読ませます。`AGENTS.md` など、エージェントへの指示を書く場所に次のように書いておけば足ります。
 
 ```md
 ## ラフ絵

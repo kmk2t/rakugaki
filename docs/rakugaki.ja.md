@@ -12,9 +12,9 @@ rakugaki --open --title "ダッシュボードの配置を描いてください"
 
 コマンドはプラグインと一緒に届きます。プラグインはビルド済みのコマンドを `bin/` に持っていて、プラグインが有効な間、Claude Code はそのフォルダを Claude の Bash ツールの `PATH` に入れます。ほかに入れるものはありません（Node.js 22 以上が要ります）。プラグインの入れ方は [入れ方](../README.ja.md#入れ方) にあります。
 
-自分の端末からも打ちたいときは、この repo を clone して [Bun](https://bun.sh) で link します: `git clone https://github.com/kmk2t/rakugaki.git && cd rakugaki/plugin && bun link`。
+自分の端末やほかのエージェントからも打ちたいときは、npm のパッケージ [`rakugaki`](https://www.npmjs.com/package/rakugaki) を入れます: `npm install -g rakugaki`。入れずに 1 回だけ動かすなら `npx rakugaki` です。プラグインに入っているものと同じコマンドです。
 
-- **更新。** プラグインには版の番号がないので、Claude Code は `main` のコミットを版として使い、プラグインが変わると（`autoUpdate` なら）更新します。コマンドはプラグインの一部なので、一緒に更新されます。
+- **更新。** プラグインには版の番号がないので、Claude Code は `main` のコミットを版として使い、プラグインが変わると（`autoUpdate` なら）更新します。コマンドはプラグインの一部なので、一緒に更新されます。npm のパッケージには版があります（[CHANGELOG](../CHANGELOG.md)。英語）。更新は `npm install -g rakugaki@latest` です。
 - **marketplace の source は変えない。** `extraKnownMarketplaces.rakugaki` の `source` は、一度決めたら変えないでください。入れたときと source が合わない marketplace は「足したが使われない」状態になります。動かすときは別の名前にします。
 - **設定を dotfiles の repo から作っているとき。** 同じキーをそちらに足します。設定に書くのは marketplace とプラグインの名前だけなので、秘密は入りません。
 - **ページの言語。** 描画ページは英語で、ブラウザの言語が日本語のときは日本語で出ます。
