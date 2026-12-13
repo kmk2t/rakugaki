@@ -28,8 +28,6 @@ In Claude Code, add the marketplace and install the plugin. There is nothing to 
 /plugin install rakugaki@rakugaki
 ```
 
-The repository is private for now, so only those who can read it can add it (Claude Code clones it with your git credentials: an SSH key, or `gh auth setup-git`).
-
 Or put it in your user settings (`~/.claude/settings.json`), and the next session installs it:
 
 <!-- generated:settings -->
@@ -132,7 +130,7 @@ Claude picks these for you; they are here for running `rakugaki` yourself or fro
 ## More
 
 - [The manual](docs/rakugaki.md): the options, the output, the exit codes, [Safety](docs/rakugaki.md#safety) and [Troubleshooting](docs/rakugaki.md#troubleshooting).
-- [How it is built and why](docs/design.md), [the build and the checks](CONTRIBUTING.md), and [reporting a security problem](SECURITY.md).
+- [What changed in each version](CHANGELOG.md), [how it is built and checked](CONTRIBUTING.md), and [reporting a security problem](SECURITY.md).
 
 ## License
 

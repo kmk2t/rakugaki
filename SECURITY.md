@@ -2,21 +2,21 @@
 
 ## Supported versions
 
-rakugaki has no version numbers: the plugin and the command are the commit of `main`. Only the latest commit on `main` gets security fixes.
+rakugaki is at 0.x. Only the latest release on npm and the latest commit on `main` (which the Claude Code plugin installs) get security fixes.
 
 ## Reporting a vulnerability
 
-Please do not report a security problem in a public place.
+Please do not open a public issue for a security problem.
 
-Report it privately to the maintainer. When the repository offers GitHub's [Private vulnerability reporting](https://github.com/kmk2t/rakugaki/security/advisories/new) (the **Security** tab, **Report a vulnerability**), use it.
+Report it privately with GitHub's [Private vulnerability reporting](https://github.com/kmk2t/rakugaki/security/advisories/new): open the **Security** tab of this repository and choose **Report a vulnerability**.
 
 Please include:
 
-- The commit of the plugin you use: the version that `/plugin` shows for rakugaki (Claude Code shows the commit there, as the plugin has no version number).
+- The version you use: the version of the npm package, or the commit of the plugin (`/plugin` in Claude Code shows it for rakugaki, as the plugin has no version number).
 - A minimal way to reproduce the problem.
 - What you expected to happen and what happened instead, along with the impact you expect.
 
-This is a small project, so reports are answered on a best-effort basis. You will get a reply as soon as the maintainer can read it, and the fix and disclosure timeline are agreed with you.
+This is a small project, so reports are answered on a best-effort basis. You will get a reply as soon as the maintainer can read it, and the fix and disclosure timeline are agreed with you in that advisory.
 
 ## Design expectations for `rakugaki`
 

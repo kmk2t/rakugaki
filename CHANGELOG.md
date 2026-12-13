@@ -1,0 +1,10 @@
+# Changelog
+
+What changed in each version of `rakugaki`, the npm package with the command and the Claude Code plugin. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+The package is 0.x, so the options and the output of the command may change in any release; a change that breaks existing use is marked **Breaking**.
+
+## [Unreleased]
+
+- The first release. The command `rakugaki` prints the URL of a drawing page served from your computer, waits until the drawing is done in a browser on that computer or on a phone on the same network, and saves it as a PNG (and an SVG with `--format svg` or `both`). `--background` puts a screenshot under the pen to mark up.
+- The package is also the Claude Code plugin rakugaki, whose skill asks you for a sketch when a look is hard to put into words.

@@ -4,7 +4,7 @@
 // install the plugin from it, and that the manuals match the command.
 //   node scripts/docs.mjs [--check]
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, posix, resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { REMOVED } from "../plugin/src/args.ts";
 import {
@@ -64,20 +64,25 @@ const parts = new Map([
 ]);
 
 const problems = updateGenerated({ parts, prefix: "", check, root, command: "bun run docs" });
-// Links become absolute GitHub URLs, so they work wherever plugin/README.md is read. Images stay relative (to
-// plugin/): a private repository serves raw.githubusercontent.com to no one, but GitHub shows its own relative images
-// to those who can read the repository.
-const packageUrl = (target, image) => {
-  if (/^(?:[a-z][\w+.-]*:|\/\/|#)/i.test(target)) return target;
-  const path = target.replace(/^\//, "");
-  if (image) return posix.relative("plugin", path);
-  return new URL(path, `https://github.com/${githubRepo}/blob/main/`).href;
-};
+const absoluteUrlOnGitHub = (target, base) =>
+  /^(?:[a-z][\w+.-]*:|\/\/|#)/i.test(target)
+    ? target
+    : new URL(target.replace(/^\//, ""), base).href;
+const pageOnGitHub = (target) =>
+  absoluteUrlOnGitHub(target, `https://github.com/${githubRepo}/blob/main/`);
+const imageServedByGitHub = (target) =>
+  absoluteUrlOnGitHub(target, `https://raw.githubusercontent.com/${githubRepo}/main/`);
 const packageReadme = readFileSync(resolve(root, "README.md"), "utf8").replace(
   /^```[^\n]*\n[\s\S]*?^```[ \t]*$|(!?\[[^\]\n]*\]\()([^\s)]+)(\))|\b(href|src)=(["'])([^"'\n]+)\5/gm,
   (match, label, target, close, attribute, quote, value) => {
-    if (label) return `${label}${packageUrl(target, label.startsWith("!"))}${close}`;
-    if (attribute) return `${attribute}=${quote}${packageUrl(value, attribute === "src")}${quote}`;
+    if (label) {
+      const url = label.startsWith("!") ? imageServedByGitHub(target) : pageOnGitHub(target);
+      return `${label}${url}${close}`;
+    }
+    if (attribute) {
+      const url = attribute === "src" ? imageServedByGitHub(value) : pageOnGitHub(value);
+      return `${attribute}=${quote}${url}${quote}`;
+    }
     return match;
   },
 );

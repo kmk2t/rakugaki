@@ -1,8 +1,12 @@
 # Contributing
 
-rakugaki is maintained by one person, and the repository is private for now. Changes are committed to `main` directly: there are no pull requests, no issues and no CI. `bun run check` (and `bun run check:browser` for a change of the page or the command) is what runs before a push.
+Issues are welcome. **Pull requests from outside contributors are not accepted**: rakugaki is maintained by one person, and the repository lets only collaborators open pull requests, so the "New pull request" button will not work for you. This keeps the review load and spam at zero; it is not a judgement on any change. You are welcome to fork the repository and change it for your own use under the [MIT license](LICENSE).
 
-The rest of this page is how the repository is built and checked.
+- For a bug, open an issue with the smallest way to show it: the command you ran, what it printed, the browser and its version, and the version of rakugaki (the npm version, or the commit that `/plugin` shows for the plugin).
+- For an idea (a new option, a change of the page or of the skill), open an issue that says what you want to do and why.
+- For a security problem, do not open an issue: see [SECURITY.md](SECURITY.md).
+
+The rest of this page is how the repository is built, checked and released.
 
 ## Development
 
@@ -17,11 +21,31 @@ bun run check:browser
 
 The repository is a Bun workspace with one package, `plugin/`. `bun install` at the root installs both, with one `bun.lock`. The root only writes and checks the docs and calls the scripts of `plugin/`; the build and the tests are in `plugin/`, and run there alone too (`cd plugin && bun run check`).
 
-- `bun run check` at the root runs `bun run check` in `plugin/`, then `lint` (Biome on the root's own files) and `docs:check` (see [The docs](#the-docs)).
-- `bun run check` in `plugin/` runs `lint` (Biome and knip), `typecheck` (`tsc`), `test` (unit tests in Node), `build:check` (see [The built command](#the-built-command)), `plugin:check` (see [The plugin](#the-plugin)), `pack:check` (npm metadata and tarball contents), and `licenses:check` (see [Dependencies](#dependencies)).
-- `bun run check:browser` (at the root or in `plugin/`) runs the browser tests (`plugin/src/web/*.browser.test.ts`, in Chromium) and the end-to-end tests (`*.e2e*.test.ts`). These exercise the built command in Chromium and run it offline with `npx` from the npm tarball. Install the browser once with `bunx playwright install chromium`.
+- `bun run check` at the root runs `bun run check` in `plugin/`, then `lint` (Biome on the root's own files), `docs:check` (see [The docs](#the-docs)) and `release:check` (see [Releasing](#releasing)).
+- `bun run check` in `plugin/` runs `lint` (Biome and knip), `typecheck` (`tsc`), `test` (unit tests in Node), `build:check` (see [The built command](#the-built-command)), `plugin:check` (see [The plugin](#the-plugin)), `pack:check` (the npm metadata, and the files and the `package.json` of the tarball that is published), and `licenses:check` (see [Dependencies](#dependencies)).
+- `bun run check:browser` (at the root or in `plugin/`) runs the browser tests (`plugin/src/web/*.browser.test.ts`, in Chromium) and the end-to-end tests (`*.e2e*.test.ts`). These exercise the built command in Chromium and run it offline with `npx` from the tarball that is published. Install the browser once with `bunx playwright install chromium`.
 - Set `PW_TEST_CONNECT_WS_ENDPOINT` to the address of a Playwright browser server that is already running (in a sandbox that cannot start a browser, for example), and the browser tests use that browser instead of starting one.
-- `plugin/testing/e2e-limit-reporter.mjs` can fail a run of the browser tests that takes too long, by the environment variables it reads (`E2E_BUDGET_FIXED_SECONDS`, `E2E_BUDGET_SECONDS_PER_TEST`, `E2E_TEST_LIMIT_SECONDS`, `E2E_FILE_LIMIT_SECONDS`). None is set by default, so there is no limit.
+
+CI on a pull request (`.github/workflows/ci.yml`, the job `ci`, the required check of `main`) runs `bun run check`, so make it pass on your machine first. A pull request does not run the browser tests, and you need not run them (`bun run check:browser`) before you open one, unless you changed the page or the command. They run in the full CI, which the Release workflow runs before it makes a tag ([Releasing](#releasing)); what fails there is fixed before the release. Nothing runs on a push to `main`, and CI is not run by hand.
+
+### The time of the browser tests
+
+On CI the browser tests have a time budget that grows with the number of tests, so that a new test does not need a new limit and a slower test fails the run (`plugin/testing/e2e-limit-reporter.mjs`; locally there is no limit):
+
+- **The budget of a run** is `E2E_BUDGET_FIXED_SECONDS + E2E_BUDGET_SECONDS_PER_TEST × the tests that run` (skipped tests do not count). At the budget the run fails and lists the files that did not finish; at the end of a run the log and the job summary show the time, the budget and the slowest tests and files.
+- **One test** may take `E2E_TEST_LIMIT_SECONDS` and **one file** `E2E_FILE_LIMIT_SECONDS`; a test or a file over its limit fails the run, by name.
+
+The numbers are in `.github/workflows/ci.yml` (the job `browser`), about twice what the slower of two CI runs measured (2026-12: 35 tests in 33.7 s, the slowest test 3.8 s, the slowest file 17.6 s), so that a slow runner passes and a test that became twice as slow does not:
+
+|                              | fixed | per test | one test | one file |
+| ---------------------------- | ----- | -------- | -------- | -------- |
+| browser and end-to-end tests | 10 s  | 1.6 s    | 8 s      | 36 s     |
+
+The step also has a `timeout-minutes`, about twice the budget, in case the reporter cannot stop the run. When tests become faster, measure again and lower the numbers.
+
+When a test is over a limit, make it faster (wait for the result rather than for a time, finish an animation instead of waiting for it) before you raise a number, and write in the pull request why it has to be slower. Do not skip a test or take it out of CI because it is slow.
+
+The job gets Playwright's browser and the system packages it needs from a cache (`.github/actions/setup-playwright`): 6 s, where installing them took 29 s. Its key has the version of the runner's image, the version of Playwright, the browser and the hash of `action.yml`, so a new image, a new Playwright or a change to the action makes it again. There is nothing to clear by hand.
 
 ## Layout
 
@@ -41,21 +65,23 @@ plugin/                           the Claude Code plugin and npm package, and wh
   scripts/                        the build and the checks of the package
   *.config.ts, tsconfig.json      the build (tsdown, Vite), the tests (Vitest) and the type check
   biome.json, knip.json, license-allowlist.json
-scripts/                          the generated docs and the pictures of the README
-docs/                             the manual (rakugaki.md, rakugaki.ja.md) and the design (design.md)
+scripts/                          the generated docs, the pictures of the README and the checks of the release
+docs/                             the manual (rakugaki.md, rakugaki.ja.md)
 media/                            the pictures of the README
+CHANGELOG.md                      what changed in each version
+.github/                          CI, Release and Publish (workflows/), and what their jobs share (actions/)
 package.json, bun.lock            the workspace
 ```
 
 - `plugin/src/` holds only the code of the command and the page, and the tests next to it: `foo.ts` has `foo.test.ts` (Node), `foo.browser.test.ts` (Chromium), and an end-to-end test is `<name>.e2e.test.ts` or `<name>.e2e-<topic>.test.ts`. Test helpers and fixtures go in `plugin/testing/`, not in `src/`.
 - A script of `plugin/scripts/` has its test next to it (`plugin/scripts/foo.test.ts`), which runs with the unit tests.
-- What `plugin/` needs is in `plugin/`: the build, the tests and the checks of the package read nothing outside it. The root holds the READMEs, `LICENSE`, the docs and `media/`, the scripts that write them, and the marketplace.
-- Claude Code copies `plugin/` into its plugin cache, so the source and the tests go with it (only what Git tracks; see [Distribution](docs/design.md#distribution)). The npm package has only the 9 files that the `files` of `plugin/package.json` let in, which `pack:check` checks.
+- What `plugin/` needs is in `plugin/`: the build, the tests and the checks of the package read nothing outside it. The root holds the READMEs, `LICENSE`, `CHANGELOG.md`, the docs and `media/`, the scripts that write them, the marketplace, and the workflows with the script that checks them.
+- Claude Code copies `plugin/` into its plugin cache, so the source and the tests go with it (only what Git tracks, so not `node_modules` or the build's temporary `dist-web/`); they are not run there. The npm package has only the 9 files that the `files` of `plugin/package.json` let in, which `pack:check` checks.
 - Only `README.ja.md` and `docs/rakugaki.ja.md` have a Japanese version; the other docs are in English.
 
 ## The command
 
-The manual is [`docs/rakugaki.md`](docs/rakugaki.md) (and `rakugaki.ja.md`), and the design [`docs/design.md`](docs/design.md).
+The manual is [`docs/rakugaki.md`](docs/rakugaki.md) (and `rakugaki.ja.md`): the options, the output, the exit codes and what keeps the page safe.
 
 - The source is `plugin/src/`: `cli-bin.ts` (the command, in Node) and `web/` (the drawing page, in the browser). The page uses the drawing library only through its entries, `path2draw` and `path2draw/ui`, from `node_modules` (see [Dependencies](#dependencies)).
 - The options and the exit codes are written once, in `plugin/src/options.ts`: `--help` is made from it, and `bun run docs` (`scripts/docs.mjs`) writes the tables of the manuals from it. `plugin/src/options.test.ts` checks that `parseArgs` takes every option of the list, and `bun run docs:check` that the manuals have them. To change an option, change `options.ts` and `args.ts`, then run `bun run docs` at the root.
@@ -67,7 +93,7 @@ The manual is [`docs/rakugaki.md`](docs/rakugaki.md) (and `rakugaki.ja.md`), and
 
 Keep `plugin/dist/` committed until the plugin is distributed as an npm package. Commit it with the change of the source that made it. `bun run build:check` (`plugin/scripts/build-check.mjs`) builds again into a temporary folder and compares the file list, bytes, and execute bits with `plugin/dist/`.
 
-`plugin/bin/rakugaki` imports `../dist/cli.mjs` with a dynamic `import()` (why: [Distribution](docs/design.md#distribution)) and is committed with its execute bit. The `bin` of `plugin/package.json` points at it, so `bun link` in the `plugin/` folder of a clone puts `rakugaki` on the `PATH` of a terminal.
+`plugin/bin/rakugaki` has no extension and imports `../dist/cli.mjs` with a dynamic `import()`, which works whether Node reads the file as CommonJS or as an ES module; Node resolves the relative path from the real place of the file, also through a symlink such as the one `bun link` makes. It is committed with its execute bit. The `bin` of `plugin/package.json` points at it, so `bun link` in the `plugin/` folder of a clone puts `rakugaki` on the `PATH` of a terminal.
 
 ### Checks by hand
 
@@ -81,11 +107,11 @@ From `plugin/`, after `bun run build`:
 
 From the root: `node scripts/page-shots.mjs <folder> [en|ja]` takes screenshots of the page in its main states on a desktop and on a touch phone, for comparing before and after a change.
 
-To try the plugin from a tarball, pack it and open a Claude Code session with the extracted directory (from the root):
+To try the plugin from the tarball that is published, pack it and open a Claude Code session with the extracted directory (from the root):
 
 ```sh
 pack_dir=$(mktemp -d)
-npm pack ./plugin --pack-destination "$pack_dir"
+node plugin/scripts/pack-publish.mjs "$pack_dir"
 tar -xzf "$pack_dir/rakugaki-0.0.0.tgz" -C "$pack_dir"
 claude plugin validate "$pack_dir/package"
 claude --plugin-dir "$pack_dir/package"
@@ -97,7 +123,7 @@ Ask “Let me draw a rough login screen.” Open the URL, draw, and press Done. 
 
 `plugin/` is the plugin: the skill (`skills/rakugaki/SKILL.md`), the built command (`bin/rakugaki`, `dist/`) and `LICENSE`. `.claude-plugin/marketplace.json` at the root (named `rakugaki`) lists it, and Claude Code reads it from `main`. It has no version: Claude Code takes the commit of `main` as its version, and every change reaches the people who installed it (with `autoUpdate`). `plugin.json` and the entry of the marketplace have no `version`, and the plugin has no hook and makes no network calls.
 
-`plugin/` is also the npm package `rakugaki` (`npm pack ./plugin`). Its npm manifest keeps `private: true` until the package is ready to publish. It also carries the `scripts` and `devDependencies` of the build and the tests, which do nothing for the people who install the package; `pack:check` fails on a script that npm would run when the package is packed or installed.
+`plugin/` is also the npm package `rakugaki`. Its `package.json` keeps `private: true` and the version `0.0.0`, and carries the `scripts` and `devDependencies` of the build and the tests, which do nothing for the people who install the package. `plugin/scripts/pack-publish.mjs` packs the tarball that is published, with a `package.json` that has none of these ([Releasing](#releasing)); `pack:check` packs with it and checks the result, and fails on a script that npm would run when the package is packed or installed.
 
 What the skill does: it is used when a look is hard to put into words. It does not ask where the user will draw: it always runs `rakugaki --title "<request>"` (no `--open`) and puts the `url=` in its reply as a bare, tappable URL on its own line, never as a QR code or a screenshot (the user may be on a phone, away from this computer). With no network address the command falls back to `127.0.0.1` and says so; the skill then tells the user that only this computer can open it. It branches on the exit code (3 is "cancelled", 124 is a timeout) and reads `png=`. The command comes with the plugin, so the skill does not check that it is installed, and it never mentions a version.
 
@@ -109,9 +135,9 @@ To try a change of the plugin by hand: `bun run build`, then load it for one ses
 
 ## The docs
 
-The root holds the READMEs, the manual, the design and the pictures of the README, and the scripts that write them.
+The root holds the READMEs, the manual and the pictures of the README, and the scripts that write them.
 
-- `bun run docs` (`scripts/docs.mjs`) writes the Claude Code settings into `README.md` and `README.ja.md` from the marketplace and the root `package.json`, and the tables of the options and the exit codes into the manuals from `plugin/src/options.ts`. It copies the English README to `plugin/README.md`, with absolute GitHub URLs for relative links and images relative to `plugin/` (the repository is private, so `raw.githubusercontent.com` would show no image).
+- `bun run docs` (`scripts/docs.mjs`) writes the Claude Code settings into `README.md` and `README.ja.md` from the marketplace and the root `package.json`, and the tables of the options and the exit codes into the manuals from `plugin/src/options.ts`. It copies the English README to `plugin/README.md`, with absolute URLs for relative links (GitHub) and images (`raw.githubusercontent.com`): it is the README of the npm package, so it is read on npmjs.com too.
 - `bun run docs:check` checks that those are up to date, that the marketplace has no `version` and its entry's source is `./plugin`, that the READMEs install the plugin from this marketplace, and that the manuals document every option and exit code of `--help`, the limits, and run the command `rakugaki`.
 - `node scripts/demo-record.mjs [hero] [phone] [social]` (no argument: all three) records the pictures of the README into `media/` from the built command and the real page. It draws the sketch in `scripts/demo-sketch.mjs`. `hero` writes `media/demo.gif`: the command `rakugaki --title "..."`, the page opened on this computer, and the PNG that comes back; the left pane shows the command's real output, with the token hidden. It needs `ffmpeg`, and runs the command in a temporary folder that the picture shows as `~/project`, so no user name shows. `phone` writes `media/phone.png`: the URL on the page of this computer, and the page on a phone-sized touch screen. Both set `RAKUGAKI_LAN_ADDRESS=192.168.0.12`, so no real address shows (the browser maps that host to `127.0.0.1`), and show an example token. `social` writes `media/social-preview.png`.
 
@@ -123,3 +149,24 @@ All the packages are devDependencies: the command has no runtime dependency, and
 - The others build, test and check: `tsdown`, Vite, Vitest and `@vitest/browser-playwright`, Playwright, TypeScript, `@types/node`, Biome and knip.
 
 [knip](https://knip.dev) fails on a devDependency that no file of `plugin/` uses. `bun run licenses:check` (`plugin/scripts/check-licenses.mjs`) checks that the license of every installed package that `plugin/package.json` brings in, directly or not, is on `plugin/license-allowlist.json`, or is one of its exceptions, each with a reason. The builds check what they bundle (`plugin/scripts/bundle-licenses.mjs`, a plugin of tsdown and Vite): a license the allowlist does not allow fails the build, and the full text of each bundled license goes into `plugin/dist/THIRD-PARTY-LICENSES`.
+
+## Releasing
+
+For maintainers. A release is started by hand with the Release workflow (`.github/workflows/release.yml`); do not push tags yourself. Release runs the full CI (`ci.yml` with `full: true`: `bun run check` and the browser tests), raises the latest tag `vX.Y.Z` by the bump that the maintainer picks (`patch`, the default, `minor` or `major`; with no tag yet, the tag is `v0.0.1`), makes that tag on the commit, and starts the Publish workflow (`.github/workflows/publish.yml`) on the tag. Publish runs `bun run check`, writes the version of the tag into `plugin/package.json` (`npm version X.Y.Z --no-git-tag-version --workspace plugin --no-workspaces-update`, from the root of the repository), builds, packs the tarball with `plugin/scripts/pack-publish.mjs` (`npm pack`, then the `package.json` without what only the repository uses: `private`, `scripts`, `devDependencies` and `devEngines`), publishes that tarball to npm with npm's trusted publishing (an OIDC token of the workflow, no npm token; npm adds the provenance), and makes a GitHub Release named `vX.Y.Z` with `rakugaki-X.Y.Z.tgz` attached. Nothing is committed: `plugin/package.json` keeps `"version": "0.0.0"` and `"private": true` in the repository (`bun run check` fails on anything else), so `npm publish` in a clone publishes nothing.
+
+`bun run release:check` (`scripts/check-release.mjs`, a part of `bun run check`) checks the shape of the three workflows: what starts them, the permissions of each job, that every action is pinned to a commit, and the step that picks the next tag (run with a made-up list of tags).
+
+1. In `CHANGELOG.md`, rename "Unreleased" to `## [X.Y.Z] - <date>` with the version to release and add an empty "Unreleased" above it. The text of that section becomes the description of the Release; without one, the Release has notes generated by GitHub.
+2. Merge that change, then release `main` with the bump: `gh workflow run release.yml --ref main -f bump=<patch|minor|major>`. A real release runs only on `main`. A dry run (`-f dry_run=true`, on any branch) shows the next tag, but it runs the full CI; keep it for a failure that shows up on CI alone.
+
+If Release fails, nothing was made: fix the cause and run it again. If it says that the commit has a tag already, that commit was released; run Publish on that tag instead (below).
+
+If Publish fails, do not move or delete the tag. Re-run the failed jobs of that run, or start Publish on the tag again: `gh workflow run publish.yml --ref vX.Y.Z`. When the cause is in the code of that commit, fix it on `main` and release the next version. A version that is on npm already is not published again: Publish then only makes the Release.
+
+Publish keeps no npm token. npm trusts the workflow `publish.yml` of `kmk2t/rakugaki` (on npmjs.com, the package's Settings → Trusted publishing; `npm trust list rakugaki` shows it). If `npm publish` fails with `ENEEDAUTH` or 404, check that setting and that the job has `id-token: write`.
+
+The first version is the exception: npm lets a package trust a workflow only once the package exists. Its Publish run fails at the step that publishes, and keeps the tarball as the artifact `tarball`. Download it (`gh run download <run id> --name tarball`), publish it by hand (`npm publish ./rakugaki-X.Y.Z.tgz --provenance=false`, after a look with `--dry-run`), let npm trust the workflow (`npm trust github rakugaki --file publish.yml --repo kmk2t/rakugaki --allow-publish`), and start Publish on the tag again: it finds the version on npm and only makes the Release. That first version has no provenance; every later one is published by the workflow.
+
+After a release, check from an empty folder that `npx rakugaki@X.Y.Z --help` prints the help, and run `npm audit signatures` after `npm install rakugaki@X.Y.Z` there.
+
+By contributing, you agree that your contribution is licensed under the [MIT License](LICENSE).
