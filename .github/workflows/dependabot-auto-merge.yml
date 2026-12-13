@@ -1,8 +1,5 @@
 name: Dependabot auto-merge
 
-# Turns on auto-merge for every pull request of Dependabot, major updates too: GitHub merges once the required
-# check passes (on an update of the package.json files and bun.lock only, only the license check runs; see ci.yml).
-# What an update breaks is fixed at release time or with the next change (CONTRIBUTING.md, "Dependencies").
 on: pull_request
 
 permissions:
@@ -11,7 +8,7 @@ permissions:
 
 jobs:
   auto-merge:
-    name: auto-merge a Dependabot update
+    name: auto-merge every Dependabot update, major too
     if: github.event.pull_request.user.login == 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 5

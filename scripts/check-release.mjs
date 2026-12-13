@@ -192,13 +192,13 @@ function checkReleaseWorkflow({ release, ci }, problems) {
   );
   need(
     ciSteps.includes(
-      "      - if: steps.changes.outputs.full != 'true'\n        run: bun run --cwd plugin licenses:check\n",
+      "      - if: steps.changes.outputs.checks != 'all'\n        run: bun run --cwd plugin licenses:check\n",
     ),
     "the job ci of ci.yml does not check the licenses on an update of the dependencies only",
   );
   need(
     ciSteps.includes(
-      "      - if: steps.changes.outputs.full == 'true'\n        run: bun run check\n",
+      "      - if: steps.changes.outputs.checks == 'all'\n        run: bun run check\n",
     ),
     "the job ci of ci.yml does not run bun run check on every other pull request",
   );

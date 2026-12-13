@@ -1,6 +1,3 @@
-# Dependency updates, once a week. dependabot-auto-merge.yml merges all of them, major too, once the
-# required check passes. An update of the package.json files and bun.lock only runs the license check of ci.yml and no
-# other check; the others run all of it. Release runs the full CI before a tag is made (CONTRIBUTING.md, "Dependencies").
 version: 2
 updates:
   - package-ecosystem: bun
@@ -10,7 +7,7 @@ updates:
       day: monday
       time: "06:00"
       timezone: Asia/Tokyo
-    # Wait 7 days after a version is published (security updates do not wait).
+    # Security updates do not wait.
     cooldown:
       default-days: 7
     groups:

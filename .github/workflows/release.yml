@@ -34,7 +34,7 @@ jobs:
           exit 1
 
   # A called workflow gets no more permissions than the job that calls it: without every permission
-  # that a job of ci.yml asks for (its job ci reads the files of a pull request), Release does not start.
+  # that a job of ci.yml asks for, Release does not start.
   ci:
     needs: guard
     permissions:

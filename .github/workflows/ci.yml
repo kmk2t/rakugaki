@@ -17,9 +17,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # A pull request of Dependabot (its author) that changes only the package.json files and bun.lock runs only the
-  # check of the licenses here: the required check waits for it, and the other checks are left to Release, which
-  # runs this job before it makes a tag. Any other pull request, of Dependabot too, runs every check.
   ci:
     name: ci
     runs-on: ubuntu-latest
@@ -28,7 +25,6 @@ jobs:
       contents: read
       pull-requests: read
     steps:
-      # The files come from the API, not from the code of the pull request. If it fails, the job fails.
       - name: Find what the pull request changes
         id: changes
         env:
@@ -40,15 +36,15 @@ jobs:
         run: |
           if [ -z "$NUMBER" ]; then
             echo "Not a pull request (Release): every check runs"
-            echo "full=true" >> "$GITHUB_OUTPUT"
+            echo "checks=all" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           files=$(gh api --paginate "repos/$REPO/pulls/$NUMBER/files" --jq '.[] | .filename, (.previous_filename // empty)')
           if [ "$AUTHOR" = "dependabot[bot]" ] && [ -n "$files" ] && ! grep -v -E "$DEPS" <<< "$files" > /dev/null; then
             echo "An update of Dependabot of the dependencies only: only the licenses are checked"
-            echo "full=false" >> "$GITHUB_OUTPUT"
+            echo "checks=licenses" >> "$GITHUB_OUTPUT"
           else
-            echo "full=true" >> "$GITHUB_OUTPUT"
+            echo "checks=all" >> "$GITHUB_OUTPUT"
           fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -57,9 +53,9 @@ jobs:
         with:
           node-version: 24
       - uses: ./.github/actions/setup-bun
-      - if: steps.changes.outputs.full != 'true'
+      - if: steps.changes.outputs.checks != 'all'
         run: bun run --cwd plugin licenses:check
-      - if: steps.changes.outputs.full == 'true'
+      - if: steps.changes.outputs.checks == 'all'
         run: bun run check
 
   browser:
