@@ -21,7 +21,31 @@ jobs:
     name: ci
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
+      - name: Find what the pull request changes
+        id: changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          DEPS: '^(bun\.lock|package\.json|plugin/package\.json)$'
+        run: |
+          if [ -z "$NUMBER" ]; then
+            echo "Not a pull request (Release): every check runs"
+            echo "checks=all" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          files=$(gh api --paginate "repos/$REPO/pulls/$NUMBER/files" --jq '.[] | .filename, (.previous_filename // empty)')
+          if [ "$AUTHOR" = "dependabot[bot]" ] && [ -n "$files" ] && ! grep -v -E "$DEPS" <<< "$files" > /dev/null; then
+            echo "An update of Dependabot of the dependencies only: only the licenses are checked"
+            echo "checks=licenses" >> "$GITHUB_OUTPUT"
+          else
+            echo "checks=all" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -29,7 +53,10 @@ jobs:
         with:
           node-version: 24
       - uses: ./.github/actions/setup-bun
-      - run: bun run check
+      - if: steps.changes.outputs.checks != 'all'
+        run: bun run --cwd plugin licenses:check
+      - if: steps.changes.outputs.checks == 'all'
+        run: bun run check
 
   browser:
     name: browser tests (Chromium)
