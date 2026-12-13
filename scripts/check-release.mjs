@@ -58,6 +58,40 @@ function job(workflow, name) {
 const triggers = (workflow) => workflow.split("\npermissions:")[0].split("\non:\n")[1] ?? "";
 const count = (text, re) => text.match(re)?.length ?? 0;
 
+const LEVELS = { none: 0, read: 1, write: 2 };
+
+function permissionBlocks(text, indent) {
+  const head = " ".repeat(indent);
+  const line = String.raw`${head}  [\w-]+: \w+\n`;
+  const blocks = [];
+  for (const m of text.matchAll(
+    new RegExp(String.raw`\n${head}permissions:(?: \{\})?\n((?:${line})*)`, "g"),
+  )) {
+    blocks.push(
+      [...m[1].matchAll(/([\w-]+): (\w+)/g)].map(([, name, level]) => [name, LEVELS[level] ?? 0]),
+    );
+  }
+  return blocks;
+}
+
+function permissionsCiAsksAndReleaseDoesNotGive(release, ci) {
+  const caller = job(release, "ci");
+  const given = new Map(
+    permissionBlocks(caller, 4)[0] ?? permissionBlocks(release.split("\njobs:\n")[0], 0)[0] ?? [],
+  );
+  const asked = [
+    ...permissionBlocks(ci.split("\njobs:\n")[0], 0),
+    ...permissionBlocks(ci.split("\njobs:\n")[1] ?? "", 4),
+  ].flat();
+  const missing = new Set();
+  for (const [name, level] of asked) {
+    if (level > (given.get(name) ?? 0)) {
+      missing.add(`${name}: ${level === LEVELS.write ? "write" : "read"}`);
+    }
+  }
+  return [...missing];
+}
+
 function nextTagStep(release) {
   const tag = job(release, "tag");
   const start = tag.indexOf("- name: Pick the next tag");
@@ -143,6 +177,35 @@ function checkReleaseWorkflow({ release, ci }, problems) {
     "the job browser of ci.yml does not run only with full",
   );
   need(job(ci, "ci") !== "", "ci.yml has no job ci, the required check of main");
+  for (const permission of permissionsCiAsksAndReleaseDoesNotGive(release, ci)) {
+    need(
+      false,
+      `the job ci does not give ${permission}, which ci.yml asks for: Release would not start`,
+    );
+  }
+  const ciSteps = job(ci, "ci");
+  need(
+    ciSteps.indexOf("- name: Find what the pull request changes") !== -1 &&
+      ciSteps.indexOf("- name: Find what the pull request changes") <
+        ciSteps.indexOf("uses: actions/checkout@"),
+    "the job ci of ci.yml does not find what the pull request changes before it checks the code out",
+  );
+  need(
+    ciSteps.includes(
+      "      - if: steps.changes.outputs.full != 'true'\n        run: bun run --cwd plugin licenses:check\n",
+    ),
+    "the job ci of ci.yml does not check the licenses on an update of the dependencies only",
+  );
+  need(
+    ciSteps.includes(
+      "      - if: steps.changes.outputs.full == 'true'\n        run: bun run check\n",
+    ),
+    "the job ci of ci.yml does not run bun run check on every other pull request",
+  );
+  need(
+    !/\n {4}if: /.test(ciSteps),
+    "the job ci of ci.yml can be skipped: a skipped required check counts as passed",
+  );
   need(
     !/: write/.test(ci),
     "ci.yml asks for a write permission, which the job ci of release.yml does not give",
