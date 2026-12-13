@@ -1,13 +1,16 @@
-// Checks the npm package: the fields of package.json, and the tarball that is published (packed by
-// scripts/pack-publish.mjs, as Publish packs it): its files, its package.json and the execute bit of the command.
-//   node scripts/pack-check.mjs
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
-import { packForPublish, REPOSITORY_ONLY_FIELDS } from "./pack-publish.mjs";
+import {
+  ACCIDENTAL_PUBLISH_GUARD,
+  DEVELOPMENT_FIELDS,
+  packForPublish,
+  REPOSITORY_ONLY_FIELDS,
+  VERSION_UNTIL_A_RELEASE_TAG,
+} from "./pack-publish.mjs";
 
 const filesToPack = [
   ".claude-plugin/plugin.json",
@@ -34,7 +37,6 @@ export function packedFileProblems(files) {
   return problems;
 }
 
-/** The problems of the package.json inside the published tarball, next to the one of the repository. */
 export function publishedManifestProblems(published, manifest) {
   const problems = [];
   for (const field of REPOSITORY_ONLY_FIELDS) {
@@ -51,7 +53,6 @@ export function publishedManifestProblems(published, manifest) {
   return problems;
 }
 
-/** The files of a tarball, from `tar -tvzf`: the path without `package/`, and whether it is executable. */
 function tarballFiles(tarball) {
   return execFileSync("tar", ["-tvzf", tarball], { encoding: "utf8" })
     .split("\n")
@@ -72,10 +73,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const plugin = readJson(".claude-plugin/plugin.json");
   const expected = {
     name: "rakugaki",
-    // The version of a release comes from its tag: Publish writes it, and it is never committed.
-    version: "0.0.0",
-    // Taken off by scripts/pack-publish.mjs only, so `npm publish` in a clone publishes nothing.
-    private: true,
+    version: VERSION_UNTIL_A_RELEASE_TAG,
+    [ACCIDENTAL_PUBLISH_GUARD]: true,
     keywords: plugin.keywords,
     license: "MIT",
     homepage: "https://github.com/kmk2t/rakugaki#readme",
@@ -95,11 +94,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       provenance: true,
     },
   };
-  // The fields for development: scripts/pack-publish.mjs leaves them out of the published package.json
-  const development = ["scripts", "devEngines", "devDependencies"];
   const problems = [];
   for (const key of new Set([...Object.keys(expected), ...Object.keys(manifest)])) {
-    if (key === "description" || development.includes(key)) continue;
+    if (key === "description" || DEVELOPMENT_FIELDS.includes(key)) continue;
     if (!Object.hasOwn(expected, key)) {
       problems.push(`Unexpected field in package.json: ${key}`);
     } else if (!isDeepStrictEqual(manifest[key], expected[key])) {

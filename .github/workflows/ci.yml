@@ -2,8 +2,6 @@ name: CI
 
 on:
   pull_request:
-  # Release passes full: true, so the browser tests run before a tag is made.
-  # There is no run by hand, and no run on a push to main.
   workflow_call:
     inputs:
       full:
@@ -19,7 +17,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # The id of this job, ci, is the required check of main: keep it.
   ci:
     name: ci
     runs-on: ubuntu-latest
@@ -32,11 +29,8 @@ jobs:
         with:
           node-version: 24
       - uses: ./.github/actions/setup-bun
-      # lint, typecheck, the unit tests, the built command, the plugin, the tarball, the release workflows,
-      # the licenses of the dependencies and the docs: what `bun run check` runs on your machine.
       - run: bun run check
 
-  # On a pull request this job is skipped: the browser tests run when Release calls this workflow.
   browser:
     name: browser tests (Chromium)
     if: ${{ inputs.full }}
@@ -58,11 +52,8 @@ jobs:
       - name: The browser tests and the end-to-end tests
         run: bun run check:browser
         env:
-          # The budget of the run: fixed + per test × the tests that run (CONTRIBUTING.md, "The time of the browser tests")
           E2E_BUDGET_FIXED_SECONDS: 10
           E2E_BUDGET_SECONDS_PER_TEST: 5
-          # One test and one file over these fail the run, by name
           E2E_TEST_LIMIT_SECONDS: 30
           E2E_FILE_LIMIT_SECONDS: 120
-        # A backstop in case the reporter cannot stop the run
         timeout-minutes: 5

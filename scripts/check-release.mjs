@@ -1,17 +1,21 @@
-// Checks the release: the shape of the release, publish and CI workflows, the step that picks the next tag
-// (run with a fake gh), that every action is pinned to a commit, and the version in the repository
-// (0.0.0: a release's version comes from its tag).
-//   node scripts/check-release.mjs
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { VERSION_UNTIL_A_RELEASE_TAG } from "../plugin/scripts/pack-publish.mjs";
 
 const WORKFLOWS = ".github/workflows";
 const LOCAL_ACTIONS = ["./.github/actions/setup-bun", "./.github/actions/setup-playwright"];
 const SHA = "a".repeat(40);
-/** The tags the fake gh gives, the bump, and what the step writes (or its exit code). */
 const NEXT_TAG_CASES = [
   { what: "starts at v0.0.1 when there is no tag", tags: [], output: "tag=v0.0.1\nexisting=\n" },
   {
@@ -44,7 +48,6 @@ const NEXT_TAG_CASES = [
   },
 ];
 
-/** The text of a job of a workflow, from its name to the next job. */
 function job(workflow, name) {
   const start = workflow.indexOf(`\n  ${name}:\n`);
   if (start === -1) return "";
@@ -55,7 +58,6 @@ function job(workflow, name) {
 const triggers = (workflow) => workflow.split("\npermissions:")[0].split("\non:\n")[1] ?? "";
 const count = (text, re) => text.match(re)?.length ?? 0;
 
-/** The script of the step "Pick the next tag" of the tag job of release.yml. */
 function nextTagStep(release) {
   const tag = job(release, "tag");
   const start = tag.indexOf("- name: Pick the next tag");
@@ -64,7 +66,6 @@ function nextTagStep(release) {
   return body.split("\n      - name:")[0].replace(/^ {10}/gm, "");
 }
 
-/** Runs the step with a gh that lists `tags` ("<sha> <tag>"), in a dry run. */
 function pickNextTag(step, tags, bump = "patch") {
   const dir = mkdtempSync(join(tmpdir(), "next-tag-"));
   try {
@@ -88,12 +89,8 @@ function pickNextTag(step, tags, bump = "patch") {
         RUNNER_TEMP: dir,
       },
     });
-    let output = "";
-    try {
-      output = readFileSync(join(dir, "output"), "utf8");
-    } catch {
-      // the step stopped before it wrote anything
-    }
+    const stoppedBeforeWriting = !existsSync(join(dir, "output"));
+    const output = stoppedBeforeWriting ? "" : readFileSync(join(dir, "output"), "utf8");
     return { status: run.status, stderr: run.stderr, output };
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -273,9 +270,9 @@ function checkPins({ publish, release, ci, actions }, problems) {
 
 function checkVersions({ packageJson, changelog }, problems) {
   const { version } = JSON.parse(packageJson);
-  if (version !== "0.0.0") {
+  if (version !== VERSION_UNTIL_A_RELEASE_TAG) {
     problems.push(
-      `plugin/package.json has the version ${version}, not 0.0.0: a release's version comes from its tag`,
+      `plugin/package.json has the version ${version}, not ${VERSION_UNTIL_A_RELEASE_TAG}: a release's version comes from its tag`,
     );
   }
   if (!/^## \[Unreleased\]$/m.test(changelog)) {

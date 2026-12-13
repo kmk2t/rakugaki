@@ -1,6 +1,3 @@
-// Prints the section of a version of CHANGELOG.md, for the notes of its GitHub Release.
-//   node scripts/changelog-section.mjs <version>
-// Exits with 1 when CHANGELOG.md has no section "## [<version>]", or an empty one.
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";

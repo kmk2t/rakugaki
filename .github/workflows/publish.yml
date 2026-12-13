@@ -36,7 +36,6 @@ jobs:
             exit 1
           fi
       - uses: ./.github/actions/setup-bun
-      # Before the version is written: the checks expect the 0.0.0 of the repository.
       - run: bun run check
       - name: Write the version of the tag to package.json
         id: version
@@ -51,8 +50,6 @@ jobs:
           npm version "$version" --no-git-tag-version --workspace plugin --no-workspaces-update
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - run: bun run build
-      # pack:check packs with the same script: its package.json has nothing that only the
-      # repository uses (private, scripts, devDependencies, devEngines).
       - name: Pack the tarball that is published and attached to the Release
         env:
           VERSION: ${{ steps.version.outputs.version }}

@@ -1,5 +1,5 @@
 // Checks that the committed dist is what the source builds: builds again into a temporary folder and
-// compares every file, byte for byte. `bun run check` runs it, on your machine and on CI.
+// compares every file, byte for byte.
 //   node scripts/build-check.mjs
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";

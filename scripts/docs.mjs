@@ -64,21 +64,25 @@ const parts = new Map([
 ]);
 
 const problems = updateGenerated({ parts, prefix: "", check, root, command: "bun run docs" });
-// plugin/README.md is the README of the npm package, so it is read on npmjs.com too: links become absolute GitHub
-// URLs and images absolute raw.githubusercontent.com URLs, which work wherever it is read.
-const packageUrl = (target, image) => {
-  if (/^(?:[a-z][\w+.-]*:|\/\/|#)/i.test(target)) return target;
-  const path = target.replace(/^\//, "");
-  const base = image
-    ? `https://raw.githubusercontent.com/${githubRepo}/main/`
-    : `https://github.com/${githubRepo}/blob/main/`;
-  return new URL(path, base).href;
-};
+const absoluteUrlOnGitHub = (target, base) =>
+  /^(?:[a-z][\w+.-]*:|\/\/|#)/i.test(target)
+    ? target
+    : new URL(target.replace(/^\//, ""), base).href;
+const pageOnGitHub = (target) =>
+  absoluteUrlOnGitHub(target, `https://github.com/${githubRepo}/blob/main/`);
+const imageServedByGitHub = (target) =>
+  absoluteUrlOnGitHub(target, `https://raw.githubusercontent.com/${githubRepo}/main/`);
 const packageReadme = readFileSync(resolve(root, "README.md"), "utf8").replace(
   /^```[^\n]*\n[\s\S]*?^```[ \t]*$|(!?\[[^\]\n]*\]\()([^\s)]+)(\))|\b(href|src)=(["'])([^"'\n]+)\5/gm,
   (match, label, target, close, attribute, quote, value) => {
-    if (label) return `${label}${packageUrl(target, label.startsWith("!"))}${close}`;
-    if (attribute) return `${attribute}=${quote}${packageUrl(value, attribute === "src")}${quote}`;
+    if (label) {
+      const url = label.startsWith("!") ? imageServedByGitHub(target) : pageOnGitHub(target);
+      return `${label}${url}${close}`;
+    }
+    if (attribute) {
+      const url = attribute === "src" ? imageServedByGitHub(value) : pageOnGitHub(value);
+      return `${attribute}=${quote}${url}${quote}`;
+    }
     return match;
   },
 );
