@@ -145,4 +145,4 @@ rakugaki --open --background shot.png --format both --title "直してほしい�
 
 ## ライセンス
 
-[MIT](LICENSE)。名前の rakugaki は、日本語の「落書き」です。描画ページには [path2draw](https://github.com/kmk2t/path2draw)（MIT）が入っています。そのライセンスは [plugin/dist/THIRD-PARTY-LICENSES](plugin/dist/THIRD-PARTY-LICENSES) にあります。
+[MIT](LICENSE)。名前の rakugaki は、日本語の「落書き」です。描画ページには [path2draw](https://github.com/kmk2t/path2draw)（MIT）が入っています。そのライセンスは、パッケージの `dist/THIRD-PARTY-LICENSES` に入っています。

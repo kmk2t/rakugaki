@@ -1,6 +1,6 @@
 // Writes the generated parts of the docs: the tables of the options and the exit codes (from
 // plugin/src/options.ts) in the manuals, and the settings that install the plugin (from the marketplace and
-// package.json) in the READMEs. Also checks the marketplace (no version, the source is ./plugin), that the READMEs
+// package.json) in the READMEs. Also checks the marketplace (the npm package, at a released version), that the READMEs
 // install the plugin from it, and that the manuals match the command.
 //   node scripts/docs.mjs [--check]
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -104,13 +104,28 @@ const entry = marketplace.plugins.find((p) => p.name === plugin.name);
 if (!entry) {
   problems.push(`.claude-plugin/marketplace.json has no plugin named ${plugin.name}`);
 } else {
-  if (entry.source !== "./plugin") {
-    problems.push(`.claude-plugin/marketplace.json: the source of ${plugin.name} is not ./plugin`);
-  }
-  if (entry.version !== undefined) {
+  const { source } = entry;
+  if (source?.source !== "npm" || source.package !== plugin.name) {
     problems.push(
-      `.claude-plugin/marketplace.json gives ${plugin.name} a version (${entry.version}); remove it`,
+      `.claude-plugin/marketplace.json: the source of ${plugin.name} is not the npm package ${plugin.name}`,
     );
+  }
+  if (!/^\d+\.\d+\.\d+$/.test(entry.version ?? "")) {
+    problems.push(
+      `.claude-plugin/marketplace.json: ${plugin.name} has no version like 1.2.3 (Claude Code finds an update by it)`,
+    );
+  } else {
+    if (source?.version !== entry.version) {
+      problems.push(
+        `.claude-plugin/marketplace.json: ${plugin.name} is ${entry.version} but its source fetches ${source?.version ?? "the latest version"}`,
+      );
+    }
+    const changelog = readFileSync(resolve(root, "CHANGELOG.md"), "utf8");
+    if (!changelog.includes(`\n## [${entry.version}]`)) {
+      problems.push(
+        `.claude-plugin/marketplace.json: ${plugin.name} is ${entry.version}, which CHANGELOG.md does not have: name a version that is released`,
+      );
+    }
   }
 }
 

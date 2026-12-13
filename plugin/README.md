@@ -145,4 +145,4 @@ Claude picks these for you; they are here for running `rakugaki` yourself or fro
 
 ## License
 
-[MIT](https://github.com/kmk2t/rakugaki/blob/main/LICENSE). _rakugaki_ (落書き) is Japanese for a doodle. The drawing page bundles [path2draw](https://github.com/kmk2t/path2draw) (MIT); its license is in [plugin/dist/THIRD-PARTY-LICENSES](https://github.com/kmk2t/rakugaki/blob/main/plugin/dist/THIRD-PARTY-LICENSES).
+[MIT](https://github.com/kmk2t/rakugaki/blob/main/LICENSE). _rakugaki_ (落書き) is Japanese for a doodle. The drawing page bundles [path2draw](https://github.com/kmk2t/path2draw) (MIT); its license comes with the package, in `dist/THIRD-PARTY-LICENSES`.

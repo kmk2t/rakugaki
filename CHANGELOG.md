@@ -6,6 +6,8 @@ The package is 0.x, so the options and the output of the command may change in a
 
 ## [Unreleased]
 
+- The Claude Code plugin is now installed from the npm package, at the version that the marketplace names, and no longer from the files of the repository. Nothing changes in how you add the marketplace or install the plugin.
+
 ## [0.0.1] - 2026-12-13
 
 - The first release. The command `rakugaki` prints the URL of a drawing page served from your computer, waits until the drawing is done in a browser on that computer or on a phone on the same network, and saves it as a PNG (and an SVG with `--format svg` or `both`). `--background` puts a screenshot under the pen to mark up.

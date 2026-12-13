@@ -1,18 +1,14 @@
 // The last step of `bun run build`: makes the page one dist/index.html (its script and style inline) and
 // merges the license texts of the page into dist/THIRD-PARTY-LICENSES.
-//   node scripts/assemble.mjs [--out <folder>]
-// --out writes to another folder, which already has cli.mjs (scripts/build-check.mjs builds there).
+//   node scripts/assemble.mjs
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { LICENSE_FILE_NAME, mergeLicenses } from "./bundle-licenses.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const outAt = process.argv.indexOf("--out");
-const out = outAt === -1 ? undefined : process.argv[outAt + 1];
-if (outAt !== -1 && out === undefined) throw new Error("--out needs a folder");
-const web = out === undefined ? join(root, "dist-web") : resolve(out, "../dist-web");
-const dist = out === undefined ? join(root, "dist") : resolve(out);
+const web = join(root, "dist-web");
+const dist = join(root, "dist");
 const FILES = ["cli.mjs", "index.html"];
 
 let html = readFileSync(join(web, "index.html"), "utf8");
