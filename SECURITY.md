@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-rakugaki is at 0.x. Only the latest release on npm and the latest commit on `main` (which the Claude Code plugin installs) get security fixes.
+rakugaki is at 0.x. Only the latest release on npm gets security fixes; the Claude Code plugin is that package, at the version the marketplace names.
 
 ## Reporting a vulnerability
 
@@ -12,7 +12,7 @@ Report it privately with GitHub's [Private vulnerability reporting](https://gith
 
 Please include:
 
-- The version you use: the version of the npm package, or the commit of the plugin (`/plugin` in Claude Code shows it for rakugaki, as the plugin has no version number).
+- The version you use: the version of the npm package (`/plugin` in Claude Code shows it for the plugin).
 - A minimal way to reproduce the problem.
 - What you expected to happen and what happened instead, along with the impact you expect.
 

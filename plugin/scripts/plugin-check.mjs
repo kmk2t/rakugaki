@@ -1,6 +1,3 @@
-// Checks the plugin: no version (the commit is the version), it carries the built command (bin/rakugaki and
-// dist/) and no hook, and the skill runs `rakugaki --title`. The marketplace and the READMEs at the root of
-// the repository are checked by `bun run docs:check` there.
 //   node scripts/plugin-check.mjs
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
@@ -25,7 +22,7 @@ function checkManifests() {
 
   if (plugin.version !== undefined) {
     errors.push(
-      `.claude-plugin/plugin.json has a version (${plugin.version}); remove it (the commit is the version)`,
+      `.claude-plugin/plugin.json has a version (${plugin.version}); remove it (the marketplace names the version)`,
     );
   }
   if (plugin.hooks !== undefined) {
@@ -72,4 +69,6 @@ if (errors.length > 0) {
   for (const e of errors) console.error(`plugin-check: ${e}`);
   process.exit(1);
 }
-console.log("plugin-check ok (no version, the plugin carries the built command and no hook)");
+console.log(
+  "plugin-check ok (no version in plugin.json, the plugin carries the built command and no hook)",
+);

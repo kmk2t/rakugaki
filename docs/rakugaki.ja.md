@@ -14,7 +14,7 @@ rakugaki --open --title "ダッシュボードの配置を描いてください"
 
 自分の端末やほかのエージェントからも打ちたいときは、npm のパッケージ [`rakugaki`](https://www.npmjs.com/package/rakugaki) を入れます: `npm install -g rakugaki`。入れずに 1 回だけ動かすなら `npx rakugaki` です。プラグインに入っているものと同じコマンドです。
 
-- **更新。** プラグインには版の番号がないので、Claude Code は `main` のコミットを版として使い、プラグインが変わると（`autoUpdate` なら）更新します。コマンドはプラグインの一部なので、一緒に更新されます。npm のパッケージには版があります（[CHANGELOG](../CHANGELOG.md)。英語）。更新は `npm install -g rakugaki@latest` です。
+- **更新。** プラグインの中身は npm のパッケージ `rakugaki` で、marketplace が指す版が入ります（[CHANGELOG](../CHANGELOG.md)。英語）。marketplace が新しい版を指すと、Claude Code がプラグインを（`autoUpdate` なら）更新します。コマンドはプラグインの一部なので、一緒に更新されます。自分で入れたコマンドの更新は `npm install -g rakugaki@latest` です。
 - **marketplace の source は変えない。** `extraKnownMarketplaces.rakugaki` の `source` は、一度決めたら変えないでください。入れたときと source が合わない marketplace は「足したが使われない」状態になります。動かすときは別の名前にします。
 - **設定を dotfiles の repo から作っているとき。** 同じキーをそちらに足します。設定に書くのは marketplace とプラグインの名前だけなので、秘密は入りません。
 - **ページの言語。** 描画ページは英語で、ブラウザの言語が日本語のときは日本語で出ます。
