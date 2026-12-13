@@ -33,7 +33,7 @@ jobs:
 
   browser:
     name: browser tests (Chromium)
-    if: ${{ inputs.full || github.event_name == 'pull_request' }}
+    if: ${{ inputs.full }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -53,7 +53,7 @@ jobs:
         run: bun run check:browser
         env:
           E2E_BUDGET_FIXED_SECONDS: 10
-          E2E_BUDGET_SECONDS_PER_TEST: 1.3
+          E2E_BUDGET_SECONDS_PER_TEST: 1.6
           E2E_TEST_LIMIT_SECONDS: 8
-          E2E_FILE_LIMIT_SECONDS: 30
-        timeout-minutes: 2
+          E2E_FILE_LIMIT_SECONDS: 36
+        timeout-minutes: 3

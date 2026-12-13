@@ -35,17 +35,17 @@ On CI the browser tests have a time budget that grows with the number of tests, 
 - **The budget of a run** is `E2E_BUDGET_FIXED_SECONDS + E2E_BUDGET_SECONDS_PER_TEST × the tests that run` (skipped tests do not count). At the budget the run fails and lists the files that did not finish; at the end of a run the log and the job summary show the time, the budget and the slowest tests and files.
 - **One test** may take `E2E_TEST_LIMIT_SECONDS` and **one file** `E2E_FILE_LIMIT_SECONDS`; a test or a file over its limit fails the run, by name.
 
-The numbers are in `.github/workflows/ci.yml` (the job `browser`), about twice what the slower of two CI runs measured (2026-12: 35 tests in 26.7 s, the slowest test 3.5 s, the slowest file 14.9 s), so that a slow runner passes and a test that became twice as slow does not:
+The numbers are in `.github/workflows/ci.yml` (the job `browser`), about twice what the slower of two CI runs measured (2026-12: 35 tests in 33.7 s, the slowest test 3.8 s, the slowest file 17.6 s), so that a slow runner passes and a test that became twice as slow does not:
 
 |                              | fixed | per test | one test | one file |
 | ---------------------------- | ----- | -------- | -------- | -------- |
-| browser and end-to-end tests | 10 s  | 1.3 s    | 8 s      | 30 s     |
+| browser and end-to-end tests | 10 s  | 1.6 s    | 8 s      | 36 s     |
 
 The step also has a `timeout-minutes`, about twice the budget, in case the reporter cannot stop the run. When tests become faster, measure again and lower the numbers.
 
 When a test is over a limit, make it faster (wait for the result rather than for a time, finish an animation instead of waiting for it) before you raise a number, and write in the pull request why it has to be slower. Do not skip a test or take it out of CI because it is slow.
 
-The job gets Playwright's browser and the system packages it needs from a cache (`.github/actions/setup-playwright`). Its key has the version of the runner's image, the version of Playwright, the browser and the hash of `action.yml`, so a new image, a new Playwright or a change to the action makes it again. There is nothing to clear by hand.
+The job gets Playwright's browser and the system packages it needs from a cache (`.github/actions/setup-playwright`): 6 s, where installing them took 29 s. Its key has the version of the runner's image, the version of Playwright, the browser and the hash of `action.yml`, so a new image, a new Playwright or a change to the action makes it again. There is nothing to clear by hand.
 
 ## Layout
 
