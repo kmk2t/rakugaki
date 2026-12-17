@@ -6,6 +6,9 @@ The package is 0.x, so the options and the output of the command may change in a
 
 ## [Unreleased]
 
+- On the drawing page, you can now select several shapes and change them together. With the move tool, Shift + a press adds a shape to the selection or takes it out, and a drag that starts on empty paper draws a box that selects the shapes it touches; dragging one of the selected shapes moves them all, and a frame around them resizes them all. Ctrl or Cmd + A selects every shape. A press on empty paper with the move tool used to do nothing; it now starts the box, or clears the selection.
+- On the drawing page, two fingers move the paper and pinch to zoom anywhere in the drawing area, also beside the paper, and the zoom bar no longer covers the paper at 100%.
+
 ## [0.0.2] - 2026-12-13
 
 - The Claude Code plugin is now installed from the npm package, at the version that the marketplace names, and no longer from the files of the repository. Nothing changes in how you add the marketplace or install the plugin.

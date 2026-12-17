@@ -81,7 +81,7 @@ describe("the eraser reaches farther for a finger", () => {
       [400, 300],
       [700, 300],
     ]);
-    expect(app.drawing.paths).toHaveLength(1);
+    expect(app.drawing.shapes).toHaveLength(1);
 
     pickTool(host, "eraser");
     stroke(host, app, pointerType, [
@@ -89,7 +89,7 @@ describe("the eraser reaches farther for a finger", () => {
       [400, 330],
       [420, 330],
     ]);
-    expect(app.drawing.paths).toHaveLength(left);
+    expect(app.drawing.shapes).toHaveLength(left);
   });
 });
 
@@ -143,9 +143,9 @@ it("every tool of the app leaves a drawing that the CLI takes", () => {
     pickTool(host, tool);
     stroke(host, app, "mouse", points);
   }
-  expect(app.drawing.paths.length).toBeGreaterThanOrEqual(3);
+  expect(app.drawing.shapes.length).toBeGreaterThanOrEqual(3);
   const svg = app.drawing.toSVG();
-  expect(validateSvg(svg)).toEqual({ ok: true, strokes: app.drawing.paths.length });
+  expect(validateSvg(svg)).toEqual({ ok: true, strokes: app.drawing.shapes.length });
 });
 
 it("draws with the first color and the thin width, in rakugaki's words", () => {
