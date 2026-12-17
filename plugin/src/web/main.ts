@@ -41,7 +41,7 @@ let backgroundImage: ImageBitmap | undefined;
 
 const ended = (): boolean => state === "sent" || state === "cancelled" || state === "expired";
 const locked = (): boolean => state === "sending" || ended();
-const strokes = (): number => app?.drawing.paths.length ?? 0;
+const strokes = (): number => app?.drawing.shapes.length ?? 0;
 
 function syncUi(): void {
   document.body.dataset.state = state;
@@ -333,7 +333,7 @@ async function start(): Promise<void> {
             fill: drawing.fill,
             lineWidth:
               drawing.lineWidth === thickWidth ? options.lineWidths[1].value : options.lineWidth,
-            ...(drawing.paths.length ? { data: { ...drawing.toJSON(), width, height } } : {}),
+            ...(drawing.shapes.length ? { data: { ...drawing.toJSON(), width, height } } : {}),
           }
         : undefined;
     app?.destroy();
