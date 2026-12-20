@@ -68,10 +68,6 @@ interface Box {
   height: number;
 }
 
-/**
- * The paper as the screen shows it. The canvas is the whole room of the app and the paper is the white part of
- * it: the rows and the columns that are mostly white, so that a white button on the canvas (the zoom) is not taken
- */
 async function paperBox(page: Page, lang = "en"): Promise<Box> {
   const canvas = canvasOf(page, lang);
   const box = (await canvas.boundingBox()) as Box;
@@ -374,7 +370,7 @@ async function scrollToEnd(page: Page, touch: boolean, axes: readonly ("x" | "y"
 
 describe("paper size", () => {
   // Known failure: path2draw centres the hint on the paper, so on a paper wider than the phone it is cut off at the
-  // right. When path2draw fixes it this test fails, and `.fails` goes
+  // right.
   it.fails("keeps the hint on the screen of a phone when the paper is larger", async () => {
     const cli = await startCli("--size", "2000x3000");
     cleanup.push(() => void cli.child.kill("SIGKILL"));
