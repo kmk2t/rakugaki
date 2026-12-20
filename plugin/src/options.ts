@@ -170,7 +170,10 @@ const INTRO = `  Asks a person for a drawing. Prints a URL to stderr, waits unti
 
   The URL works on this computer and on a phone on the same network: rakugaki always listens on
   the local network (on 127.0.0.1 only when it finds no network address). It is not encrypted, and
-  anyone on the same network who knows the URL can open it until the drawing is sent.`;
+  anyone on the same network who knows the URL can open it until the drawing is sent.
+
+  While the page is open, the agent that started rakugaki can run tools in it with rakugaki call
+  (only from this computer).`;
 
 const FLAGS_WIDTH = 15;
 const TEXT_INDENT = " ".repeat(2 + FLAGS_WIDTH + 2);
@@ -186,6 +189,7 @@ function optionLines(option: OptionText): string[] {
 }
 
 export const USAGE = `Usage: rakugaki [options]
+       rakugaki call <url> <tool> [<json>|-]    (rakugaki call --help)
 
 ${INTRO}
 

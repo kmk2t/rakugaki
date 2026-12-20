@@ -39,6 +39,8 @@ const ja = {
   cancelled: "やめました。閉じてよいです",
   expired: "時間切れです。閉じてよいです",
   failed: "送れませんでした。もう一度押してください",
+  agentLooked: "エージェントが今の絵を見ました",
+  elsewhere: "エージェントは別の画面で開いたページを直します",
 };
 
 export type Text = Record<keyof typeof ja, string>;
@@ -78,6 +80,8 @@ const en: Text = {
   cancelled: "Cancelled. You can close this page.",
   expired: "Time is up. You can close this page.",
   failed: "Could not send. Press Done again.",
+  agentLooked: "The agent looked at the drawing",
+  elsewhere: "The agent edits the page opened on the other screen",
 };
 
 export const TEXT: Record<Lang, Text> = { ja, en };

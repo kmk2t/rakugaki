@@ -3,11 +3,27 @@ import { existsSync, readFileSync } from "node:fs";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { Page } from "playwright";
 import { expect, it } from "vitest";
+import { decodePng, pixelOf } from "../testing/images.ts";
 import { openChromium } from "../testing/launch-options.mjs";
 import { writtenIn } from "../testing/written.ts";
 
 const root = new URL("..", import.meta.url).pathname;
+
+function darkPixels(path: string): number {
+  const png = decodePng(readFileSync(path));
+  let count = 0;
+  for (let y = 0; y < png.height; y++) {
+    for (let x = 0; x < png.width; x++) if ((pixelOf(png, x, y)[0] as number) < 128) count++;
+  }
+  return count;
+}
+
+const statusIs = (page: Page, text: string) =>
+  page.waitForFunction((t) => document.querySelector("#status")?.textContent === t, text, {
+    timeout: 5_000,
+  });
 
 it("draws one stroke in the screen and Done makes a PNG and an SVG", async () => {
   const cli = join(root, "bin/rakugaki");
@@ -86,6 +102,79 @@ it("draws one stroke in the screen and Done makes a PNG and an SVG", async () =>
     expect(dark.width).toBe(1280);
     expect(dark.height).toBe(960);
     expect(dark.count).toBeGreaterThan(500);
+  } finally {
+    await browser.close();
+    child.kill("SIGKILL");
+  }
+});
+
+it("rakugaki call runs rakugaki_snapshot in the page opened last, even when called before it is opened", async () => {
+  const cli = join(root, "bin/rakugaki");
+  if (!existsSync(join(root, "dist/cli.mjs"))) throw new Error("run `bun run build` first");
+  const out = await mkdtemp(join(tmpdir(), "rakugaki-e2e-call-"));
+
+  const child = spawn(process.execPath, [cli, "-o", out, "--timeout", "60"], { stdio: "pipe" });
+  let stderr = "";
+  const url = await new Promise<string>((resolve, reject) => {
+    child.stderr.on("data", (d) => {
+      stderr += String(d);
+      const m = /^url=(.+)$/m.exec(stderr);
+      if (m) resolve(m[1] as string);
+    });
+    child.on("exit", () => reject(new Error(`exited early: ${stderr}`)));
+  });
+  const exit = new Promise<number | null>((r) => child.on("exit", r));
+  const call = (...argv: string[]) =>
+    new Promise<{ code: number | null; stdout: string }>((resolve) => {
+      const c = spawn(process.execPath, [cli, "call", url, ...argv], { stdio: "pipe" });
+      let stdout = "";
+      c.stdout.on("data", (d) => {
+        stdout += String(d);
+      });
+      c.on("exit", (code) => resolve({ code, stdout }));
+    });
+
+  const browser = await openChromium();
+  try {
+    const waiting = call("rakugaki_snapshot");
+    await new Promise((r) => setTimeout(r, 300));
+    const first = await browser.newPage({ viewport: { width: 1000, height: 900 } });
+    await first.goto(url);
+    const canvas = first.getByLabel("Drawing", { exact: true });
+    await canvas.waitFor();
+    const before = await waiting;
+    expect(before.code).toBe(0);
+    const blank = JSON.parse(before.stdout) as { png: string };
+    expect(blank.png).toBe(writtenIn(out, "png", "drawing-snapshot"));
+    expect(decodePng(readFileSync(blank.png))).toMatchObject({ width: 1280, height: 960 });
+    await statusIs(first, "The agent looked at the drawing");
+
+    const box = (await canvas.boundingBox()) as { x: number; y: number; width: number };
+    await first.mouse.move(box.x + 100, box.y + 100);
+    await first.mouse.down();
+    await first.mouse.move(box.x + 400, box.y + 300, { steps: 8 });
+    await first.mouse.up();
+
+    const drawn = JSON.parse((await call("rakugaki_snapshot")).stdout) as { png: string };
+    expect(darkPixels(drawn.png)).toBeGreaterThan(300);
+    expect(await first.locator("#elsewhere").isVisible()).toBe(false);
+
+    const second = await browser.newPage({ viewport: { width: 1000, height: 900 } });
+    await second.goto(url);
+    await second.getByLabel("Drawing", { exact: true }).waitFor();
+    const list = await call("--list");
+    expect(list.code).toBe(0);
+    expect(JSON.parse(list.stdout)).toMatchObject({ tools: [{ name: "rakugaki_snapshot" }] });
+    const fromSecond = JSON.parse((await call("rakugaki_snapshot")).stdout) as { png: string };
+    expect(darkPixels(fromSecond.png)).toBe(0);
+    await statusIs(first, "The agent edits the page opened on the other screen");
+    expect(await first.locator("#elsewhere").isVisible()).toBe(true);
+    expect(await first.locator("#status").getAttribute("data-quiet")).toBe("");
+
+    child.kill("SIGINT");
+    expect(await exit).toBe(130);
+    const ended = await call("rakugaki_snapshot");
+    expect(ended.code).toBe(3);
   } finally {
     await browser.close();
     child.kill("SIGKILL");

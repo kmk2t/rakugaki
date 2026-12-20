@@ -34,6 +34,11 @@ const code = await main(process.argv.slice(2), {
   ...(address === undefined ? {} : { lanAddresses: () => [address] }),
   openUrl,
   loadHtml: () => readFile(here("index.html"), "utf8"),
+  async readStdin() {
+    const chunks: Buffer[] = [];
+    for await (const chunk of process.stdin) chunks.push(chunk as Buffer);
+    return Buffer.concat(chunks).toString("utf8");
+  },
   onInterrupt(listener) {
     process.once("SIGINT", listener);
     process.once("SIGTERM", listener);
