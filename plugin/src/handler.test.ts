@@ -365,3 +365,170 @@ describe("token", () => {
     expect(tokenMatches(null, "abc")).toBe(false);
   });
 });
+
+describe("agent relay", () => {
+  const LAN = "192.168.1.20:5000";
+  function setupAgent(extra: Partial<HandlerOptions> = {}) {
+    const snapshots: Uint8Array[] = [];
+    const handler = createHandler({
+      token: TOKEN,
+      html: "",
+      allowedHosts: [HOST, "localhost:5000", LAN],
+      agentPollMs: 30,
+      async snapshot(png) {
+        snapshots.push(png);
+        return `/out/snap-${snapshots.length}.png`;
+      },
+      async accept() {},
+      cancel() {},
+      ...extra,
+    });
+    return { handler, snapshots };
+  }
+  const json = (body: unknown) => new TextEncoder().encode(JSON.stringify(body));
+  const call = (body: unknown, over: Partial<Req> = {}): Req => ({
+    method: "POST",
+    url: `/agent/call?t=${TOKEN}`,
+    headers: { host: HOST },
+    remoteAddress: "127.0.0.1",
+    body: json(body),
+    ...over,
+  });
+  const next = (page: string, host = LAN): Req => ({
+    method: "GET",
+    url: `/agent/next?t=${TOKEN}&page=${page}`,
+    headers: { host },
+    remoteAddress: "192.168.1.30",
+    body: new Uint8Array(),
+  });
+  const result = (page: string, body: unknown): Req => ({
+    method: "POST",
+    url: `/agent/result?t=${TOKEN}&page=${page}`,
+    headers: { host: LAN },
+    remoteAddress: "192.168.1.30",
+    body: json(body),
+  });
+  const bodyOf = (res: { body?: string | Uint8Array }) => JSON.parse(String(res.body));
+
+  it("403 for /agent/call from a LAN Host, a LAN address or a page", async () => {
+    const { handler } = setupAgent();
+    const tool = { tool: "rakugaki_snapshot" };
+    expect((await handler.handle(call(tool, { headers: { host: LAN } }))).status).toBe(403);
+    expect((await handler.handle(call(tool, { remoteAddress: "192.168.1.30" }))).status).toBe(403);
+    expect(
+      (await handler.handle(call(tool, { headers: { host: HOST, origin: `http://${HOST}` } })))
+        .status,
+    ).toBe(403);
+  });
+
+  it("rejects the agent paths without the token", async () => {
+    const { handler } = setupAgent();
+    expect((await handler.handle(call({ tool: "x" }, { url: "/agent/call" }))).status).toBe(403);
+    expect((await handler.handle(call({ tool: "x" }, { url: "/agent/call?t=bad" }))).status).toBe(
+      403,
+    );
+    expect((await handler.handle({ ...next("a"), url: "/agent/next?page=a" })).status).toBe(404);
+    expect((await handler.handle({ ...result("a", {}), url: "/agent/result?page=a" })).status).toBe(
+      403,
+    );
+  });
+
+  it("hands a queued call to the page opened last, and its result to the caller", async () => {
+    const { handler } = setupAgent();
+    const first = handler.handle(next("first"));
+    const second = await handler.handle(next("second"));
+    expect(bodyOf(second)).toEqual({ wait: true });
+    expect(bodyOf(await first)).toEqual({ elsewhere: true });
+
+    const caller = handler.handle(call({ tool: "path2draw_read_drawing", input: { a: 1 } }));
+    const given = bodyOf(await handler.handle(next("second")));
+    expect(given).toEqual({
+      call: { id: expect.any(String), tool: "path2draw_read_drawing", input: { a: 1 } },
+    });
+    expect(bodyOf(await handler.handle(next("first")))).toEqual({ elsewhere: true });
+    expect(
+      (await handler.handle(result("first", { id: given.call.id, result: { no: 1 } }))).status,
+    ).toBe(409);
+    expect(
+      (await handler.handle(result("second", { id: given.call.id, result: { shapes: [] } })))
+        .status,
+    ).toBe(200);
+    const res = await caller;
+    expect(res.status).toBe(200);
+    expect(bodyOf(res)).toEqual({ shapes: [] });
+  });
+
+  it("keeps calls until a page polls, and gives them one at a time in order", async () => {
+    const { handler } = setupAgent();
+    const a = handler.handle(call({ tool: "one" }));
+    const b = handler.handle(call({ tool: "two" }));
+    const first = bodyOf(await handler.handle(next("p")));
+    expect(first.call.tool).toBe("one");
+    expect(bodyOf(await handler.handle(next("p"))).call).toEqual(first.call);
+    await handler.handle(result("p", { id: first.call.id, result: 1 }));
+    const second = bodyOf(await handler.handle(next("p")));
+    expect(second.call.tool).toBe("two");
+    await handler.handle(result("p", { id: second.call.id, result: { error: "no such tool" } }));
+    expect(bodyOf(await a)).toBe(1);
+    expect(bodyOf(await b)).toEqual({ error: "no such tool" });
+  });
+
+  it("asks the page for its list of tools", async () => {
+    const { handler } = setupAgent();
+    const caller = handler.handle(call({ list: true }));
+    const given = bodyOf(await handler.handle(next("p")));
+    expect(given).toEqual({ call: { id: expect.any(String), list: true } });
+    const tools = { tools: [{ name: "rakugaki_snapshot" }] };
+    await handler.handle(result("p", { id: given.call.id, result: tools }));
+    expect(bodyOf(await caller)).toEqual(tools);
+  });
+
+  it("writes the PNG of rakugaki_snapshot after the checks of Done and returns its path", async () => {
+    const { handler, snapshots } = setupAgent({ size: { width: 800, height: 600 } });
+    const caller = handler.handle(call({ tool: "rakugaki_snapshot" }));
+    const given = bodyOf(await handler.handle(next("p")));
+    const png = pngHeader(800, 600);
+    await handler.handle(
+      result("p", { id: given.call.id, result: { png: png.toString("base64") } }),
+    );
+    expect(bodyOf(await caller)).toEqual({ png: "/out/snap-1.png" });
+    expect(Buffer.from(snapshots[0] as Uint8Array).equals(png)).toBe(true);
+
+    const wrong = handler.handle(call({ tool: "rakugaki_snapshot" }));
+    const again = bodyOf(await handler.handle(next("p")));
+    await handler.handle(
+      result("p", { id: again.call.id, result: { png: pngHeader(1280, 960).toString("base64") } }),
+    );
+    expect(bodyOf(await wrong)).toEqual({ error: "PNG size must be 800x600" });
+    expect(snapshots).toHaveLength(1);
+  });
+
+  it("returns waiting calls as ended when the session ends, and refuses new ones", async () => {
+    const { handler } = setupAgent({ agentPollMs: 60_000 });
+    const waiting = handler.handle(call({ tool: "one" }));
+    handler.end();
+    expect((await waiting).status).toBe(410);
+    expect((await handler.handle(call({ tool: "two" }))).status).toBe(410);
+    expect(bodyOf(await handler.handle(next("p")))).toEqual({ ended: true });
+
+    const other = setupAgent({ agentPollMs: 60_000 }).handler;
+    const poll = other.handle(next("p"));
+    other.end();
+    expect(bodyOf(await poll)).toEqual({ ended: true });
+  });
+
+  it("ends the waiting calls when the user presses Cancel", async () => {
+    const { handler } = setupAgent();
+    const waiting = handler.handle(call({ tool: "one" }));
+    expect((await handler.handle(post({ url: `/cancel?t=${TOKEN}` }, {}))).status).toBe(200);
+    expect((await waiting).status).toBe(410);
+  });
+
+  it("400 for a call without a tool, and for a page id that is not one", async () => {
+    const { handler } = setupAgent();
+    expect((await handler.handle(call({ input: {} }))).status).toBe(400);
+    expect((await handler.handle(call({ tool: "x", input: [1] }))).status).toBe(400);
+    expect((await handler.handle(call("not json"))).status).toBe(400);
+    expect((await handler.handle(next("../x"))).status).toBe(400);
+  });
+});
