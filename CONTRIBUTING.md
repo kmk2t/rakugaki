@@ -83,7 +83,7 @@ package.json, bun.lock            the workspace
 
 The manual is [`docs/rakugaki.md`](docs/rakugaki.md) (and `rakugaki.ja.md`): the options, the output, the exit codes and what keeps the page safe.
 
-- The source is `plugin/src/`: `cli-bin.ts` (the command, in Node) and `web/` (the drawing page, in the browser). The page uses the drawing library only through its entries, `path2draw` and `path2draw/ui`, from `node_modules` (see [Dependencies](#dependencies)).
+- The source is `plugin/src/`: `cli-bin.ts` (the command, in Node) and `web/` (the drawing page, in the browser). The page uses the drawing library only through its entries, `path2draw`, `path2draw/ui` and `path2draw/agent`, from `node_modules` (see [Dependencies](#dependencies)).
 - The options and the exit codes are written once, in `plugin/src/options.ts`: `--help` is made from it, and `bun run docs` (`scripts/docs.mjs`) writes the tables of the manuals from it. `plugin/src/options.test.ts` checks that `parseArgs` takes every option of the list, and `bun run docs:check` that the manuals have them. To change an option, change `options.ts` and `args.ts`, then run `bun run docs` at the root.
 - The environment variable `RAKUGAKI_LAN_ADDRESS` sets the address in `url=` (see the manual's Troubleshooting).
 

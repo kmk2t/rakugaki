@@ -33,7 +33,7 @@ export interface HandlerOptions {
   /** Request from the agent. Goes to the screen through /config; the screen sets it with textContent */
   message?: string;
   image?: ImageFile;
-  /** The input of path2draw_edit_shapes that the screen runs when it opens. Goes to the screen through /config */
+  /** The input of path2draw_edit_shapes that the screen runs when it opens */
   draft?: Readonly<Record<string, unknown>>;
   size?: { width: number; height: number };
   timeLeftMs?(): number;

@@ -24,7 +24,8 @@ export async function readDraft(path: string): Promise<Record<string, unknown>> 
   try {
     value = JSON.parse(text);
   } catch (e) {
-    throw new DraftError(`--draft is not JSON: ${e instanceof Error ? e.message : String(e)}`);
+    const message = e instanceof Error ? e.message : String(e);
+    throw new DraftError(`--draft is not JSON: ${message.split("\n")[0]}`);
   }
   if (!isObject(value)) {
     throw new DraftError("--draft must be a JSON object: the input of path2draw_edit_shapes");

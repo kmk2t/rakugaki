@@ -75,20 +75,18 @@ const AGENT_NOTE_MS = 4_000;
 let agentNote = "";
 let agentNoteStyle: "plain" | "quiet" | "alert" = "plain";
 let agentNoteTimer: ReturnType<typeof setTimeout> | undefined;
-/** The number of shapes when an alert was shown: it stays until the drawing changes */
+/** The strokes when the alert was shown: it stays until that number changes */
 let alertStrokes: number | undefined;
 
 function clearAgentNote(): void {
   clearTimeout(agentNoteTimer);
   agentNote = "";
+  agentNoteStyle = "plain";
   alertStrokes = undefined;
   syncUi();
 }
 
-/**
- * `quiet` only reads the note out, for a note that the page already shows elsewhere. `alert`
- * stays until another note or a change of the drawing
- */
+/** `quiet` is only read out (the page shows it elsewhere); `alert` has no timer */
 function showAgentNote(note: string, style: typeof agentNoteStyle = "plain"): void {
   clearTimeout(agentNoteTimer);
   agentNote = note;
@@ -428,7 +426,6 @@ const errorOf = (result: unknown): string | undefined =>
     ? String(result.error)
     : undefined;
 
-/** The tools of path2draw/agent for the drawing on the page now */
 function agentDrawingTools(): AgentTool[] {
   const tools = drawingTools;
   if (!tools) return [];
@@ -444,7 +441,7 @@ function agentDrawingTools(): AgentTool[] {
   }));
 }
 
-/** Places the draft as path2draw_edit_shapes would, and then starts the undo history again with `restart` */
+/** `restart` makes the app again, so that the undo history starts with the draft in it */
 async function placeDraft(draft: unknown, restart: () => void): Promise<void> {
   const error = errorOf(await drawingTools?.call("path2draw_edit_shapes", draft));
   if (error !== undefined) {

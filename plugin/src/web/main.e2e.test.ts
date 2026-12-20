@@ -106,10 +106,12 @@ async function openScreen(
   cli: Cli,
   options: Parameters<Browser["newContext"]>[0],
   strokes = 0,
+  beforeOpen?: (page: Page) => Promise<void>,
 ): Promise<Screen & { context: BrowserContext }> {
   const context = await browser.newContext(options);
   const page = await context.newPage();
   page.setDefaultTimeout(5_000);
+  await beforeOpen?.(page);
   const requests: string[] = [];
   page.on("request", (r) => {
     requests.push(r.url());
@@ -948,6 +950,11 @@ describe("the agent edits the page", () => {
     const state = await readDrawing(cli);
     expect(state.shapes.map((shape) => shape.id)).toEqual(["header", "button"]);
     expect(state.canUndo).toBe(false);
+    await agentCall(cli, "path2draw_edit_shapes", {
+      change: [{ id: "button", moveBy: { dx: 600, dy: 0 } }],
+    });
+    await waitForStatus(page, "The agent changed the drawing");
+    await shot(page, "mobile-draft-changed-en");
 
     await s.press("Done");
     await waitForStatus(page, "Sent");
@@ -962,18 +969,23 @@ describe("the agent edits the page", () => {
     const broken = { add: [{ rect: { x: 0, y: 0, width: -5, height: 10 } }] };
     const cli = await startCli("--draft", await draftFile(broken));
     cleanup.push(() => void cli.child.kill("SIGKILL"));
-    const s = await openScreen(browser, cli, { ...profiles.desktop, locale: "en-US" });
+    const s = await openScreen(browser, cli, { ...profiles.mobile, locale: "en-US" }, 0, (p) =>
+      p.clock.install(),
+    );
     cleanup.push(() => s.context.close());
     const { page } = s;
     await waitForStatus(page, "Could not place the draft");
     expect(await page.locator("#status").textContent()).toContain("add[0].rect.width");
-    await new Promise((r) => setTimeout(r, 4_500));
+    await shot(page, "mobile-draft-failed-en");
+    // Past the time after which the page takes its other notes away.
+    await page.clock.fastForward(10_000);
     expect(await page.locator("#status").textContent()).toContain("Could not place the draft");
     await s.stroke([
       [0.2, 0.3],
       [0.5, 0.5],
     ]);
     expect(await strokeCount(page)).toBe(1);
+    await page.waitForFunction(() => document.getElementById("status")?.textContent === "");
   });
 
   it("moves a shape with rakugaki call, shows it on the page, undoes and redoes it, and Done has it", async () => {
