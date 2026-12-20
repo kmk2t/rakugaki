@@ -64,21 +64,24 @@ function syncUi(): void {
             ? text.expired
             : agentNote;
   if (status.textContent !== message) status.textContent = message;
+  status.toggleAttribute("data-quiet", agentNoteQuiet && message === agentNote);
 }
 
 const AGENT_NOTE_MS = 4_000;
 let agentNote = "";
+let agentNoteQuiet = false;
 let agentNoteTimer: ReturnType<typeof setTimeout> | undefined;
 
-function showAgentNote(note: string, forMs?: number): void {
+/** `quiet` only reads the note out, for a note that the page already shows elsewhere */
+function showAgentNote(note: string, quiet = false): void {
   clearTimeout(agentNoteTimer);
   agentNote = note;
+  agentNoteQuiet = quiet;
   syncUi();
-  if (forMs === undefined) return;
   agentNoteTimer = setTimeout(() => {
     agentNote = "";
     syncUi();
-  }, forMs);
+  }, AGENT_NOTE_MS);
 }
 
 function setState(next: State): void {
@@ -385,14 +388,16 @@ async function start(): Promise<void> {
         note: text.agentLooked,
         async run() {
           if (!app) throw new Error("the page has no drawing yet");
-          return { png: await blobToBase64(await renderPng(app.drawing, backgroundImage)) };
+          const { drawing } = app;
+          const png = await blobToBase64(await renderPng(drawing, backgroundImage));
+          return { png, width: drawing.width, height: drawing.height };
         },
       },
     ],
-    onRun: (tool) => showAgentNote(tool.note, AGENT_NOTE_MS),
-    onElsewhere: () => {
-      el("elsewhere", HTMLParagraphElement).hidden = false;
-      showAgentNote(text.elsewhere, AGENT_NOTE_MS);
+    onRun: (tool) => showAgentNote(tool.note),
+    onElsewhere: (elsewhere) => {
+      el("elsewhere", HTMLParagraphElement).hidden = !elsewhere;
+      if (elsewhere) showAgentNote(text.elsewhere, true);
     },
   });
 }

@@ -44,10 +44,15 @@ export async function startServer(
           headers[k] = Array.isArray(v) ? v.join(",") : v;
         }
         const body = req.method === "POST" ? await readBody(req, maxBodyBytes) : new Uint8Array();
+        const gone = new AbortController();
+        res.on("close", () => {
+          if (!res.writableFinished) gone.abort();
+        });
         const out = await handler.handle({
           method: req.method ?? "GET",
           url: req.url ?? "/",
           remoteAddress: req.socket.remoteAddress,
+          signal: gone.signal,
           headers,
           body,
         });

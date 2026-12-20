@@ -169,6 +169,7 @@ it("rakugaki call runs rakugaki_snapshot in the page opened last, even when call
     expect(darkPixels(fromSecond.png)).toBe(0);
     await statusIs(first, "The agent edits the page opened on the other screen");
     expect(await first.locator("#elsewhere").isVisible()).toBe(true);
+    expect(await first.locator("#status").getAttribute("data-quiet")).toBe("");
 
     child.kill("SIGINT");
     expect(await exit).toBe(130);

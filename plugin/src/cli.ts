@@ -99,6 +99,7 @@ export async function main(argv: readonly string[], io: CliIO): Promise<number> 
       };
     });
     const now = io.now ?? (() => new Date());
+    const snapshots = new Set<Promise<unknown>>();
 
     const offInterrupt = io.onInterrupt?.(() => finish("interrupted"));
     const lan = (io.lanAddresses ?? lanAddresses)();
@@ -136,9 +137,15 @@ export async function main(argv: readonly string[], io: CliIO): Promise<number> 
           },
           async snapshot(png) {
             const name = `${fileNameOf(options.title, now())}-snapshot`;
-            const { png: path } = await writeOutputs("", png, out, name, "png");
-            if (path === undefined) throw new Error("no PNG was written");
-            return path;
+            const write = writeOutputs("", png, out, name, "png");
+            snapshots.add(write);
+            try {
+              const { png: path } = await write;
+              if (path === undefined) throw new Error("no PNG was written");
+              return path;
+            } finally {
+              snapshots.delete(write);
+            }
           },
         });
         return handler;
@@ -177,6 +184,7 @@ export async function main(argv: readonly string[], io: CliIO): Promise<number> 
     const outcome = await result;
     clearTimeout(timer);
     offInterrupt?.();
+    await Promise.allSettled(snapshots);
     // let the "ok" response reach the browser before closing
     await new Promise((r) => setTimeout(r, 50));
     await server.close();

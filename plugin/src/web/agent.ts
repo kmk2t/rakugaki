@@ -1,44 +1,34 @@
+import type { Poll, RelayCall } from "../relay.ts";
+
 export interface AgentTool {
   name: string;
   description: string;
   inputSchema: Record<string, unknown>;
-  /** Shown in the status line when the agent ran the tool */
   note: string;
   run(input: Record<string, unknown>): Promise<unknown>;
 }
 
-interface AgentCall {
-  id: string;
-  tool?: string;
-  input?: Record<string, unknown>;
-  list?: true;
-}
-
-type Poll = { call: AgentCall } | { wait: true } | { elsewhere: true } | { ended: true };
-
 export interface AgentOptions {
-  /** The path with the token of the page */
   api(path: string): string;
   tools: readonly AgentTool[];
   stopped(): boolean;
   onRun(tool: AgentTool): void;
-  /** A page opened later gets the calls */
-  onElsewhere(): void;
+  /** Called with true when a page opened later gets the calls, and with false when this one gets them again */
+  onElsewhere(elsewhere: boolean): void;
 }
 
 const POLL_TIMEOUT_MS = 40_000;
 const RESULT_TIMEOUT_MS = 20_000;
 const MAX_RETRY_MS = 5_000;
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const ELSEWHERE_RETRY_MS = 15_000;
 
 function pageId(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(12));
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-async function runCall(call: AgentCall, options: AgentOptions): Promise<unknown> {
-  if (call.list) {
+async function runCall(call: RelayCall, options: AgentOptions): Promise<unknown> {
+  if ("list" in call) {
     return {
       tools: options.tools.map(({ name, description, inputSchema }) => ({
         name,
@@ -50,7 +40,7 @@ async function runCall(call: AgentCall, options: AgentOptions): Promise<unknown>
   const tool = options.tools.find((t) => t.name === call.tool);
   if (!tool) return { error: `There is no tool named ${call.tool}` };
   try {
-    const result = await tool.run(call.input ?? {});
+    const result = await tool.run({ ...call.input });
     options.onRun(tool);
     return result;
   } catch (e) {
@@ -58,20 +48,32 @@ async function runCall(call: AgentCall, options: AgentOptions): Promise<unknown>
   }
 }
 
-/**
- * Waits for the calls of the agent (long polling) and runs them, one at a time. While a phone keeps the page in
- * the background, the calls wait on the server; when the page is shown again it asks at once.
- */
 export function startAgent(options: AgentOptions): void {
   const page = `&page=${pageId()}`;
   let current: AbortController | undefined;
+  let wake: (() => void) | undefined;
   let retryMs = 0;
+  let elsewhere = false;
+  let last: { id: string; result: unknown } | undefined;
 
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible") return;
     retryMs = 0;
     current?.abort();
+    wake?.();
   });
+
+  /** Waits `ms`, or less when the page is shown again */
+  const pause = (ms: number) =>
+    new Promise<void>((resolve) => {
+      const timer = setTimeout(done, ms);
+      function done(): void {
+        clearTimeout(timer);
+        wake = undefined;
+        resolve();
+      }
+      wake = done;
+    });
 
   async function poll(): Promise<Poll | undefined> {
     const controller = new AbortController();
@@ -102,25 +104,39 @@ export function startAgent(options: AgentOptions): void {
         if (res.ok || res.status === 409) return;
         if (res.status === 413) body = JSON.stringify({ id, result: { error: "too large" } });
       } catch {}
-      await sleep(500 * 2 ** attempt);
+      await pause(500 * 2 ** attempt);
     }
+  }
+
+  function setElsewhere(next: boolean): void {
+    if (next === elsewhere) return;
+    elsewhere = next;
+    options.onElsewhere(next);
   }
 
   void (async () => {
     while (!options.stopped()) {
       const next = await poll();
       if (!next) {
-        if (retryMs > 0) await sleep(retryMs);
+        if (retryMs > 0) await pause(retryMs);
         retryMs = Math.min(Math.max(retryMs * 2, 500), MAX_RETRY_MS);
         continue;
       }
       retryMs = 0;
       if ("ended" in next) return;
       if ("elsewhere" in next) {
-        options.onElsewhere();
-        return;
+        setElsewhere(true);
+        await pause(ELSEWHERE_RETRY_MS);
+        continue;
       }
-      if ("call" in next) await send(next.call.id, await runCall(next.call, options));
+      setElsewhere(false);
+      if ("call" in next) {
+        // A call given again after its result was lost is not run twice
+        if (last?.id !== next.call.id) {
+          last = { id: next.call.id, result: await runCall(next.call, options) };
+        }
+        await send(last.id, last.result);
+      }
     }
   })();
 }

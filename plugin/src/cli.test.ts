@@ -578,7 +578,11 @@ describe("rakugaki call", () => {
     const call = run([s.url, "rakugaki_snapshot"]);
     const given = await s.page.next();
     expect(given.call).toMatchObject({ tool: "rakugaki_snapshot", input: {} });
-    await s.page.reply(given.call?.id as string, { png: PNG.toString("base64") });
+    await s.page.reply(given.call?.id as string, {
+      png: PNG.toString("base64"),
+      width: 1280,
+      height: 960,
+    });
     const { code, stdout } = await call;
     expect(code).toBe(0);
     const path = join(s.dir, "20261207-010203-login-snapshot.png");
@@ -647,6 +651,7 @@ describe("rakugaki call", () => {
     [["http://127.0.0.1:5000/?t=abc", "x", "[1]"], "a JSON object"],
     [["http://127.0.0.1:5000/?t=abc", "x", "{}", "extra"], "Unexpected argument"],
     [["http://127.0.0.1:5000/?t=abc", "--nope"], "Unknown option"],
+    [["http://127.0.0.1:5000/?t=abc", "bad name"], "not a tool name"],
   ])("exits 2 on bad arguments: %j", async (argv, message) => {
     const { code, stderr } = await run(argv);
     expect(code).toBe(2);
@@ -657,6 +662,23 @@ describe("rakugaki call", () => {
     const { code } = await run(["http://127.0.0.1:5000/?t=abc", "x", "-"], "nope");
     expect(code).toBe(2);
   });
+});
+
+it("the built CLI reads the input of rakugaki call from stdin with -", async () => {
+  if (!existsSync(join(root, "dist/cli.mjs"))) throw new Error("run `bun run build` first");
+  const child = spawn(
+    process.execPath,
+    [join(root, "bin/rakugaki"), "call", "http://127.0.0.1:5000/?t=abc", "x", "-"],
+    { stdio: "pipe" },
+  );
+  let stderr = "";
+  child.stderr.on("data", (d) => {
+    stderr += String(d);
+  });
+  child.stdin.end("[1]");
+  const code = await new Promise<number | null>((r) => child.on("exit", r));
+  expect(code).toBe(2);
+  expect(stderr).toContain("the input must be a JSON object");
 });
 
 it("the built CLI exits 130 on a real SIGINT and prints no stdout", async () => {

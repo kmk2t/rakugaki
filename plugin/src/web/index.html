@@ -177,6 +177,14 @@
         pointer-events: none;
       }
       #status:empty { display: none; }
+      #status[data-quiet] {
+        clip-path: inset(50%);
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        overflow: hidden;
+        white-space: nowrap;
+      }
       body[data-state="failed"] #status { background: #991b1b; }
       body[data-state="sent"] #status,
       body[data-state="cancelled"] #status,

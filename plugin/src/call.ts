@@ -1,4 +1,5 @@
 import { request } from "node:http";
+import { isObject, TOOL_NAME } from "./relay.ts";
 
 export interface CallIO {
   stdout(text: string): void;
@@ -26,9 +27,6 @@ export const CALL_USAGE = `Usage: rakugaki call <url> <tool> [<json>|-]
     2    bad arguments
     3    the drawing session has ended; the tool was not run
 `;
-
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 function parseUrl(text: string): { port: number; token: string } | undefined {
   let url: URL;
@@ -70,6 +68,7 @@ async function parseCallArgs(argv: readonly string[], io: CallIO): Promise<Parse
   }
   if (tool === "--list") return { ok: true, ...target, body: { list: true } };
   if (tool.startsWith("-")) return { ok: false, message: `Unknown option: ${tool}` };
+  if (!TOOL_NAME.test(tool)) return { ok: false, message: `${tool} is not a tool name` };
   let text = input ?? "{}";
   if (input === "-") {
     if (!io.readStdin) return { ok: false, message: "cannot read stdin here" };
@@ -80,8 +79,7 @@ async function parseCallArgs(argv: readonly string[], io: CallIO): Promise<Parse
   return { ok: true, ...target, body: { tool, input: parsed.input } };
 }
 
-/** POST /agent/call with no timeout of its own: the server answers when the page ran it or the session ended */
-function post(
+function postAndWait(
   port: number,
   token: string,
   body: unknown,
@@ -127,7 +125,7 @@ export async function runCall(argv: readonly string[], io: CallIO): Promise<numb
   }
   let res: { status: number; text: string };
   try {
-    res = await post(parsed.port, parsed.token, parsed.body);
+    res = await postAndWait(parsed.port, parsed.token, parsed.body);
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code === "ECONNREFUSED") {
       io.stderr(`Nothing listens on port ${parsed.port}: the drawing session has ended\n`);

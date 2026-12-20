@@ -374,7 +374,7 @@ describe("agent relay", () => {
       token: TOKEN,
       html: "",
       allowedHosts: [HOST, "localhost:5000", LAN],
-      agentPollMs: 30,
+      agentPollWaitMs: 30,
       async snapshot(png) {
         snapshots.push(png);
         return `/out/snap-${snapshots.length}.png`;
@@ -504,14 +504,14 @@ describe("agent relay", () => {
   });
 
   it("returns waiting calls as ended when the session ends, and refuses new ones", async () => {
-    const { handler } = setupAgent({ agentPollMs: 60_000 });
+    const { handler } = setupAgent({ agentPollWaitMs: 60_000 });
     const waiting = handler.handle(call({ tool: "one" }));
     handler.end();
     expect((await waiting).status).toBe(410);
     expect((await handler.handle(call({ tool: "two" }))).status).toBe(410);
     expect(bodyOf(await handler.handle(next("p")))).toEqual({ ended: true });
 
-    const other = setupAgent({ agentPollMs: 60_000 }).handler;
+    const other = setupAgent({ agentPollWaitMs: 60_000 }).handler;
     const poll = other.handle(next("p"));
     other.end();
     expect(bodyOf(await poll)).toEqual({ ended: true });
@@ -522,6 +522,62 @@ describe("agent relay", () => {
     const waiting = handler.handle(call({ tool: "one" }));
     expect((await handler.handle(post({ url: `/cancel?t=${TOKEN}` }, {}))).status).toBe(200);
     expect((await waiting).status).toBe(410);
+  });
+
+  it("gives the calls back to an older page when the newer one stops polling, and to the newer one when it is back", async () => {
+    const { handler } = setupAgent({ agentStaleMs: 50 });
+    const first = handler.handle(next("first"));
+    expect(bodyOf(await handler.handle(next("second")))).toEqual({ wait: true });
+    expect(bodyOf(await first)).toEqual({ elsewhere: true });
+    await new Promise((r) => setTimeout(r, 80));
+
+    const caller = handler.handle(call({ tool: "one" }));
+    const given = bodyOf(await handler.handle(next("first")));
+    expect(given.call.tool).toBe("one");
+    await handler.handle(result("first", { id: given.call.id, result: 1 }));
+    expect(bodyOf(await caller)).toBe(1);
+
+    expect(bodyOf(await handler.handle(next("second")))).toEqual({ wait: true });
+    expect(bodyOf(await handler.handle(next("first")))).toEqual({ elsewhere: true });
+  });
+
+  it("takes the result from the page that runs the call, and does not give it to a newer page meanwhile", async () => {
+    const { handler } = setupAgent();
+    const caller = handler.handle(call({ tool: "one" }));
+    const given = bodyOf(await handler.handle(next("a")));
+    expect(bodyOf(await handler.handle(next("b")))).toEqual({ wait: true });
+    expect((await handler.handle(result("a", { id: given.call.id, result: 1 }))).status).toBe(200);
+    expect(bodyOf(await caller)).toBe(1);
+  });
+
+  it("drops a call when its caller goes away before a page takes it", async () => {
+    const { handler } = setupAgent();
+    const gone = new AbortController();
+    const dropped = handler.handle(call({ tool: "one" }, { signal: gone.signal }));
+    gone.abort();
+    await dropped;
+    const kept = handler.handle(call({ tool: "two" }));
+    const given = bodyOf(await handler.handle(next("p")));
+    expect(given.call.tool).toBe("two");
+    await handler.handle(result("p", { id: given.call.id, result: 2 }));
+    expect(bodyOf(await kept)).toBe(2);
+  });
+
+  it("checks the PNG of rakugaki_snapshot against the size the page has when the size is not fixed", async () => {
+    const { handler, snapshots } = setupAgent();
+    const snap = async (res: unknown) => {
+      const caller = handler.handle(call({ tool: "rakugaki_snapshot" }));
+      const given = bodyOf(await handler.handle(next("p")));
+      await handler.handle(result("p", { id: given.call.id, result: res }));
+      return bodyOf(await caller);
+    };
+    const png = pngHeader(640, 480).toString("base64");
+    expect(await snap({ png, width: 800, height: 600 })).toEqual({
+      error: "PNG size must be 800x600",
+    });
+    expect(await snap({ png })).toEqual({ error: "the page sent no size" });
+    expect(snapshots).toHaveLength(0);
+    expect(await snap({ png, width: 640, height: 480 })).toEqual({ png: "/out/snap-1.png" });
   });
 
   it("400 for a call without a tool, and for a page id that is not one", async () => {
