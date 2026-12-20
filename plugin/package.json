@@ -61,15 +61,15 @@
     }
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.10",
-    "@types/node": "26.6.11",
+    "@biomejs/biome": "2.6.11",
+    "@types/node": "26.6.12",
     "@vitest/browser-playwright": "5.1.2",
-    "knip": "6.53.0",
+    "knip": "6.56.0",
     "path2draw": "0.0.10",
-    "playwright": "1.65.2",
-    "tsdown": "0.23.8",
+    "playwright": "1.66.0",
+    "tsdown": "0.23.10",
     "typescript": "7.0.2",
-    "vite": "8.4.1",
+    "vite": "8.4.2",
     "vitest": "5.1.2"
   }
 }
