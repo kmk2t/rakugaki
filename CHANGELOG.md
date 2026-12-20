@@ -6,6 +6,7 @@ The package is 0.x, so the options and the output of the command may change in a
 
 ## [Unreleased]
 
+- New command `rakugaki call <url> <tool>`: while the drawing page is open, the agent that started rakugaki can run a tool in it from this computer and get the result as JSON. The first tool, `rakugaki_snapshot`, saves the drawing as it is now as a PNG, so the agent can look at it before the person presses Done. The page opened last runs the calls; a page opened before it says so.
 - On the drawing page, you can now select several shapes and change them together. With the move tool, Shift + a press adds a shape to the selection or takes it out, and a drag that starts on empty paper draws a box that selects the shapes it touches; dragging one of the selected shapes moves them all, and a frame around them resizes them all. Ctrl or Cmd + A selects every shape. A press on empty paper with the move tool used to do nothing; it now starts the box, or clears the selection.
 - On the drawing page, two fingers move the paper and pinch to zoom anywhere in the drawing area, also beside the paper, and the zoom bar no longer covers the paper at 100%.
 

@@ -1,5 +1,6 @@
 import { type DrawingApp, mountDrawingApp } from "path2draw/ui";
 import { beyondPage, PAGE_LANDSCAPE, pageOf } from "../paper.ts";
+import { startAgent } from "./agent.ts";
 import { appOptions, imageScale, paperScale } from "./options.ts";
 import { pickLang, TEXT, type Text } from "./text.ts";
 
@@ -52,7 +53,7 @@ function syncUi(): void {
   paperSize.disabled = doneBtn.disabled;
   paperSwap.disabled = paperSize.disabled || app?.drawing.width === app?.drawing.height;
   doneBtn.textContent = state === "sending" ? text.sending : text.done;
-  status.textContent =
+  const message =
     state === "failed"
       ? text.failed
       : state === "sent"
@@ -61,7 +62,23 @@ function syncUi(): void {
           ? text.cancelled
           : state === "expired"
             ? text.expired
-            : "";
+            : agentNote;
+  if (status.textContent !== message) status.textContent = message;
+}
+
+const AGENT_NOTE_MS = 4_000;
+let agentNote = "";
+let agentNoteTimer: ReturnType<typeof setTimeout> | undefined;
+
+function showAgentNote(note: string, forMs?: number): void {
+  clearTimeout(agentNoteTimer);
+  agentNote = note;
+  syncUi();
+  if (forMs === undefined) return;
+  agentNoteTimer = setTimeout(() => {
+    agentNote = "";
+    syncUi();
+  }, forMs);
 }
 
 function setState(next: State): void {
@@ -356,6 +373,28 @@ async function start(): Promise<void> {
 
   if (config.size) setupPaperControls(config.size, mount);
   mount(config.width, config.height);
+  startAgent({
+    api,
+    stopped: ended,
+    tools: [
+      {
+        name: "rakugaki_snapshot",
+        description:
+          "Saves the drawing on the page now, as the PNG that Done would give, and returns its path",
+        inputSchema: { type: "object", properties: {}, additionalProperties: false },
+        note: text.agentLooked,
+        async run() {
+          if (!app) throw new Error("the page has no drawing yet");
+          return { png: await blobToBase64(await renderPng(app.drawing, backgroundImage)) };
+        },
+      },
+    ],
+    onRun: (tool) => showAgentNote(tool.note, AGENT_NOTE_MS),
+    onElsewhere: () => {
+      el("elsewhere", HTMLParagraphElement).hidden = false;
+      showAgentNote(text.elsewhere, AGENT_NOTE_MS);
+    },
+  });
 }
 
 function syncDrawing(): void {

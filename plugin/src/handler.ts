@@ -2,6 +2,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import type { ImageFile } from "./image.ts";
 import { MAX_SIZE, MIN_SIZE } from "./options.ts";
 import { decodeBase64Png, MAX_PNG_BYTES, validatePng } from "./png.ts";
+import { createRelay, type RelayRequest } from "./relay.ts";
 import { MAX_HEIGHT, MAX_WIDTH, SVG_SIZE_ERROR, svgSize, validateSvg } from "./svg.ts";
 
 export const MAX_BODY_BYTES = 5 * 1024 * 1024;
@@ -11,6 +12,8 @@ export interface Req {
   method: string;
   url: string;
   headers: Readonly<Record<string, string | undefined>>;
+  /** The address the request came from (`socket.remoteAddress`) */
+  remoteAddress?: string;
   body: Uint8Array;
 }
 
@@ -36,10 +39,16 @@ export interface HandlerOptions {
   accept(svg: string, strokes: number, png?: Uint8Array): Promise<void>;
   /** Called when the user presses Cancel */
   cancel(): void;
+  /** Writes the PNG of `rakugaki_snapshot` (checked as the one of Done) and gives its path */
+  snapshot?(png: Uint8Array): Promise<string>;
+  /** How long `/agent/next` waits for a call before the page asks again */
+  agentPollMs?: number;
 }
 
 export interface Handler {
   handle(req: Req): Promise<Res>;
+  /** Ends the calls of the agent: the drawing session is over */
+  end(): void;
 }
 
 export function newToken(): string {
@@ -68,13 +77,87 @@ const json = (body: unknown): Res => ({
   body: JSON.stringify(body),
 });
 
+const PAGE_ID = /^[A-Za-z0-9_-]{1,64}$/;
+const TOOL_NAME = /^[A-Za-z0-9_.-]{1,128}$/;
+const LOCAL_HOST = /^(localhost|127\.0\.0\.1):\d+$/;
+const LOOPBACK = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
+export const SNAPSHOT_TOOL = "rakugaki_snapshot";
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+function parseJson(body: Uint8Array): { value: unknown } | undefined {
+  try {
+    return { value: JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(body)) };
+  } catch {
+    return undefined;
+  }
+}
+
+function relayRequestOf(value: unknown): RelayRequest | string {
+  if (!isObject(value)) return "the body must be a JSON object";
+  if (value.list === true) return { list: true };
+  const { tool, input = {} } = value;
+  if (typeof tool !== "string" || !TOOL_NAME.test(tool)) return "tool is required";
+  if (!isObject(input)) return "input must be a JSON object";
+  return { tool, input };
+}
+
 export function createHandler(options: HandlerOptions): Handler {
   let accepted = false;
   const fixedSize = options.image ?? options.size;
   const maxBodyBytes = options.image ? MAX_IMAGE_BODY_BYTES : MAX_BODY_BYTES;
   const requirePng = options.requirePng ?? true;
+  const pollMs = options.agentPollMs ?? 25_000;
+  const relay = createRelay();
+
+  async function snapshotOf(result: unknown): Promise<unknown> {
+    if (isObject(result) && "error" in result) return result;
+    const png = isObject(result) ? result.png : undefined;
+    if (typeof png !== "string" || !options.snapshot) return { error: "the page sent no PNG" };
+    const bytes = decodeBase64Png(png);
+    if (!bytes) return { error: "invalid base64 png" };
+    const checked = validatePng(bytes, {
+      ...(fixedSize ? { expectedSize: fixedSize } : {}),
+      maxBytes: options.image ? MAX_PNG_BYTES : MAX_BODY_BYTES,
+    });
+    if (!checked.ok) return { error: checked.reason };
+    try {
+      return { png: await options.snapshot(bytes) };
+    } catch (e) {
+      return { error: `could not write the PNG (${e instanceof Error ? e.message : String(e)})` };
+    }
+  }
+
+  async function agentCall(req: Req, host: string, tokenOk: boolean): Promise<Res> {
+    const local = LOCAL_HOST.test(host) && LOOPBACK.has(req.remoteAddress ?? "");
+    if (!local || req.headers.origin !== undefined) return text(403, "this computer only");
+    if (!tokenOk) return text(403, "token");
+    const parsed = parseJson(req.body);
+    if (!parsed) return text(400, "json");
+    const request = relayRequestOf(parsed.value);
+    if (typeof request === "string") return text(400, request);
+    const outcome = await relay.call(request);
+    if (outcome === "ended") return text(410, "the drawing session has ended");
+    if ("tool" in request && request.tool === SNAPSHOT_TOOL) {
+      return json(await snapshotOf(outcome.result));
+    }
+    return json(outcome.result ?? null);
+  }
+
+  function agentResult(req: Req, url: URL): Res {
+    const page = url.searchParams.get("page") ?? "";
+    if (!PAGE_ID.test(page)) return text(400, "page");
+    const parsed = parseJson(req.body);
+    const body = parsed?.value;
+    if (!isObject(body) || typeof body.id !== "string" || !("result" in body)) {
+      return text(400, "id and result are required");
+    }
+    return relay.result(page, body.id, body.result) ? json({ ok: true }) : text(409, "not given");
+  }
 
   return {
+    end: () => relay.end(),
     async handle(req) {
       const host = (req.headers.host ?? "").toLowerCase();
       if (!options.allowedHosts.includes(host)) return text(403, "host");
@@ -117,6 +200,11 @@ export function createHandler(options: HandlerOptions): Handler {
             ...(options.lanUrl !== undefined && onThisPc ? { lanUrl: options.lanUrl } : {}),
           });
         }
+        if (url.pathname === "/agent/next") {
+          const page = url.searchParams.get("page") ?? "";
+          if (!PAGE_ID.test(page)) return text(400, "page");
+          return json(await relay.next(page, pollMs));
+        }
         if (url.pathname === "/image" && options.image) {
           return {
             status: 200,
@@ -127,17 +215,21 @@ export function createHandler(options: HandlerOptions): Handler {
         return text(404);
       }
 
-      if (req.method !== "POST" || (url.pathname !== "/done" && url.pathname !== "/cancel")) {
-        return text(404);
+      if (req.method === "POST" && url.pathname === "/agent/call") {
+        return agentCall(req, host, tokenOk);
       }
+      const pagePaths = ["/done", "/cancel", "/agent/result"];
+      if (req.method !== "POST" || !pagePaths.includes(url.pathname)) return text(404);
       const origin = req.headers.origin;
       if (origin !== undefined && origin.toLowerCase() !== `http://${host}`) {
         return text(403, "origin");
       }
       if (!tokenOk) return text(403, "token");
+      if (url.pathname === "/agent/result") return agentResult(req, url);
       if (accepted) return text(409, "already");
       if (url.pathname === "/cancel") {
         accepted = true;
+        relay.end();
         options.cancel();
         return json({ ok: true });
       }
@@ -177,6 +269,7 @@ export function createHandler(options: HandlerOptions): Handler {
       }
 
       accepted = true;
+      relay.end();
       try {
         await options.accept(svg, checked.strokes, pngBytes);
       } catch {

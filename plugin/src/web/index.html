@@ -64,11 +64,23 @@
         overflow: hidden;
       }
       #message[hidden] { display: none; }
+      #elsewhere {
+        flex: 1 1 160px;
+        min-width: 0;
+        margin: 0;
+        padding: 6px 10px;
+        border-radius: 8px;
+        background: #fef3c7;
+        color: #78350f;
+        font-size: 14px;
+        line-height: 1.4;
+      }
+      #elsewhere[hidden] { display: none; }
       #actions, #session-actions { flex: none; display: flex; gap: 8px; margin-inline-start: auto; }
       #actions { flex-wrap: wrap; }
       @media (width < 600px) {
         #bar { flex-wrap: wrap; gap: 8px; }
-        #message { flex-basis: 100%; }
+        #message, #elsewhere { flex-basis: 100%; }
         #actions { width: 100%; }
       }
       @media (width >= 600px) and (height < 420px) {
@@ -253,6 +265,7 @@
         </div>
       </div>
       <p id="message" hidden></p>
+      <p id="elsewhere" data-t="elsewhere" hidden></p>
       <div id="actions">
         <button id="paper-swap" type="button" hidden disabled>
           <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none"

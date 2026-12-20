@@ -129,12 +129,37 @@ The PNG is for looking at. The SVG has one `<path>` per stroke, with coordinates
 
 <!-- /generated:exit-codes -->
 
+### `rakugaki call`
+
+```text
+rakugaki call <url> <tool> [<json>|-]
+rakugaki call <url> --list
+```
+
+While the page is open, the agent that started rakugaki (or any command on this computer) can run a tool in it, with the `url=` that rakugaki printed. The result is printed to standard output as one line of JSON. `<json>` is the input of the tool (default `{}`); `-` reads it from standard input. `--list` prints the tools of the page as `{"tools": [{"name", "description", "inputSchema"}]}`.
+
+| Tool                | Input | Result                                                                                                                                                      |
+| ------------------- | ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `rakugaki_snapshot` | `{}`  | `{"png": "<absolute path>"}`: the drawing now, as the PNG that **Done** would give, written as `<yyyyMMdd-HHmmss>-<title>-snapshot.png` in the `-o` folder. |
+
+- **The page opened last runs it.** If the page is open on a phone and on this computer, the one opened last gets the calls, and the other says so. A call made before any page is open waits until one is.
+- **It waits.** A call returns when the page has run it, one call at a time, in order. It has no timeout of its own; it ends when the drawing session ends.
+- **Only the person finishes.** No tool presses **Done** or **Cancel**.
+
+| Code | Meaning                                                                                  |
+| ---- | ---------------------------------------------------------------------------------------- |
+| 0    | The result was printed. A tool that failed prints `{"error": "..."}` with this code too. |
+| 1    | Failed (the server refused the call, such as a wrong token).                             |
+| 2    | Bad arguments (not the `url=` of rakugaki, an input that is not a JSON object).          |
+| 3    | The drawing session has ended (or nothing listens on the port); the tool was not run.    |
+
 ## Safety
 
 rakugaki starts a small web server for as long as the page is open. What it does and does not do:
 
 - **The command is reachable from your local network.** So that one URL works on a phone and on this computer, the server listens on `0.0.0.0`, and anyone on the same network who knows the URL can open the page and send a drawing until the first **Done** or **Cancel**. The traffic is plain HTTP, so it is not encrypted. The command prints a note about this every time it starts. **Do not use it on a shared or public Wi-Fi.** With no network address (offline), the server listens on `127.0.0.1` only and says so.
 - **Every request needs a secret token.** The URL contains a random 128-bit token (`?t=...`), also on localhost. A request without the right token gets a `404` for the page and a `403` for a drawing. The token exists only in memory and in the printed URL; treat the URL like a password while the page is open. The server also rejects requests whose `Host` or `Origin` header is not its own address, which blocks other web pages from talking to it.
+- **`rakugaki call` works only from this computer.** The server takes a call only from `127.0.0.1` (or `::1`), with `Host` `127.0.0.1` or `localhost`, no `Origin` header (so a web page cannot make one), and the token. Someone on the network who has the URL can open the page, but cannot run its tools or change the drawing through it.
 - **It accepts a single drawing.** After the first **Done** or **Cancel**, the command saves the files, closes the server and exits. Later requests get `409`, and then nothing is listening.
 - **It stops by itself.** After the timeout (600 seconds by default) the command exits with code 124, and the page says that time is up.
 - **It makes no external connections.** The page loads nothing from the internet (its content security policy only allows talking to itself), there is no telemetry, and the command makes no network calls other than serving the page.

@@ -47,6 +47,7 @@ export async function startServer(
         const out = await handler.handle({
           method: req.method ?? "GET",
           url: req.url ?? "/",
+          remoteAddress: req.socket.remoteAddress,
           headers,
           body,
         });

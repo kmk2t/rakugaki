@@ -1,0 +1,126 @@
+export interface AgentTool {
+  name: string;
+  description: string;
+  inputSchema: Record<string, unknown>;
+  /** Shown in the status line when the agent ran the tool */
+  note: string;
+  run(input: Record<string, unknown>): Promise<unknown>;
+}
+
+interface AgentCall {
+  id: string;
+  tool?: string;
+  input?: Record<string, unknown>;
+  list?: true;
+}
+
+type Poll = { call: AgentCall } | { wait: true } | { elsewhere: true } | { ended: true };
+
+export interface AgentOptions {
+  /** The path with the token of the page */
+  api(path: string): string;
+  tools: readonly AgentTool[];
+  stopped(): boolean;
+  onRun(tool: AgentTool): void;
+  /** A page opened later gets the calls */
+  onElsewhere(): void;
+}
+
+const POLL_TIMEOUT_MS = 40_000;
+const RESULT_TIMEOUT_MS = 20_000;
+const MAX_RETRY_MS = 5_000;
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+function pageId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(12));
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function runCall(call: AgentCall, options: AgentOptions): Promise<unknown> {
+  if (call.list) {
+    return {
+      tools: options.tools.map(({ name, description, inputSchema }) => ({
+        name,
+        description,
+        inputSchema,
+      })),
+    };
+  }
+  const tool = options.tools.find((t) => t.name === call.tool);
+  if (!tool) return { error: `There is no tool named ${call.tool}` };
+  try {
+    const result = await tool.run(call.input ?? {});
+    options.onRun(tool);
+    return result;
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/**
+ * Waits for the calls of the agent (long polling) and runs them, one at a time. While a phone keeps the page in
+ * the background, the calls wait on the server; when the page is shown again it asks at once.
+ */
+export function startAgent(options: AgentOptions): void {
+  const page = `&page=${pageId()}`;
+  let current: AbortController | undefined;
+  let retryMs = 0;
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible") return;
+    retryMs = 0;
+    current?.abort();
+  });
+
+  async function poll(): Promise<Poll | undefined> {
+    const controller = new AbortController();
+    current = controller;
+    const timer = setTimeout(() => controller.abort(), POLL_TIMEOUT_MS);
+    try {
+      const res = await fetch(options.api("/agent/next") + page, { signal: controller.signal });
+      if (!res.ok) throw new Error(String(res.status));
+      return (await res.json()) as Poll;
+    } catch {
+      return undefined;
+    } finally {
+      clearTimeout(timer);
+      current = undefined;
+    }
+  }
+
+  async function send(id: string, result: unknown): Promise<void> {
+    let body = JSON.stringify({ id, result });
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const res = await fetch(options.api("/agent/result") + page, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body,
+          signal: AbortSignal.timeout(RESULT_TIMEOUT_MS),
+        });
+        if (res.ok || res.status === 409) return;
+        if (res.status === 413) body = JSON.stringify({ id, result: { error: "too large" } });
+      } catch {}
+      await sleep(500 * 2 ** attempt);
+    }
+  }
+
+  void (async () => {
+    while (!options.stopped()) {
+      const next = await poll();
+      if (!next) {
+        if (retryMs > 0) await sleep(retryMs);
+        retryMs = Math.min(Math.max(retryMs * 2, 500), MAX_RETRY_MS);
+        continue;
+      }
+      retryMs = 0;
+      if ("ended" in next) return;
+      if ("elsewhere" in next) {
+        options.onElsewhere();
+        return;
+      }
+      if ("call" in next) await send(next.call.id, await runCall(next.call, options));
+    }
+  })();
+}

@@ -540,6 +540,125 @@ describe("--background", () => {
   });
 });
 
+describe("rakugaki call", () => {
+  async function session(...argv: string[]) {
+    const dir = await mkdtemp(join(tmpdir(), "rakugaki-call-"));
+    const { io, url } = makeIO();
+    const exit = main(["-o", dir, ...argv], io);
+    const u = new URL(await url);
+    const api = (path: string, extra = "") => `${u.origin}${path}${u.search}${extra}`;
+    const page = {
+      async next(id = "p") {
+        const res = await fetch(api("/agent/next", `&page=${id}`));
+        return (await res.json()) as {
+          call?: { id: string; tool?: string; input?: unknown; list?: true };
+        };
+      },
+      async reply(id: string, result: unknown, pageId = "p") {
+        const res = await fetch(api("/agent/result", `&page=${pageId}`), {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ id, result }),
+        });
+        expect(res.status).toBe(200);
+      },
+      cancel: () => fetch(api("/cancel"), { method: "POST" }),
+    };
+    return { dir, url: u.href, exit, page };
+  }
+
+  async function run(argv: string[], stdin?: string) {
+    const { io, out, err } = makeIO(stdin === undefined ? {} : { readStdin: async () => stdin });
+    const code = await main(["call", ...argv], io);
+    return { code, stdout: out.join(""), stderr: err.join("") };
+  }
+
+  it("rakugaki_snapshot writes the PNG of the page and prints its path as JSON", async () => {
+    const s = await session("--title", "login");
+    const call = run([s.url, "rakugaki_snapshot"]);
+    const given = await s.page.next();
+    expect(given.call).toMatchObject({ tool: "rakugaki_snapshot", input: {} });
+    await s.page.reply(given.call?.id as string, { png: PNG.toString("base64") });
+    const { code, stdout } = await call;
+    expect(code).toBe(0);
+    const path = join(s.dir, "20261207-010203-login-snapshot.png");
+    expect(stdout).toBe(`${JSON.stringify({ png: path })}\n`);
+    expect(readFileSync(path).equals(PNG)).toBe(true);
+    await s.page.cancel();
+    expect(await s.exit).toBe(3);
+  });
+
+  it("prints the error of a tool with exit code 0, and reads the input from stdin with -", async () => {
+    const s = await session();
+    const call = run([s.url, "path2draw_edit_shapes", "-"], '{"add":[{"d":"M0 0L9 9"}]}');
+    const given = await s.page.next();
+    expect(given.call).toMatchObject({
+      tool: "path2draw_edit_shapes",
+      input: { add: [{ d: "M0 0L9 9" }] },
+    });
+    await s.page.reply(given.call?.id as string, { error: "no such tool" });
+    expect(await call).toMatchObject({ code: 0, stdout: '{"error":"no such tool"}\n' });
+    await s.page.cancel();
+    await s.exit;
+  });
+
+  it("--list prints the tools the page has", async () => {
+    const s = await session();
+    const call = run([s.url, "--list"]);
+    const given = await s.page.next();
+    expect(given.call?.list).toBe(true);
+    const tools = { tools: [{ name: "rakugaki_snapshot", description: "d", inputSchema: {} }] };
+    await s.page.reply(given.call?.id as string, tools);
+    expect(await call).toMatchObject({ code: 0, stdout: `${JSON.stringify(tools)}\n` });
+    await s.page.cancel();
+    await s.exit;
+  });
+
+  it("exits 3 when the drawing session ends before the page runs the call, or has ended", async () => {
+    const s = await session();
+    const call = run([s.url, "rakugaki_snapshot"]);
+    await new Promise((r) => setTimeout(r, 50));
+    await s.page.cancel();
+    expect((await call).code).toBe(3);
+    await s.exit;
+    const after = await run([s.url, "rakugaki_snapshot"]);
+    expect(after.code).toBe(3);
+    expect(after.stderr).toMatch(/ended/);
+  });
+
+  it("exits 1 when the server refuses the call", async () => {
+    const s = await session();
+    const wrong = new URL(s.url);
+    wrong.searchParams.set("t", "wrong-token");
+    const { code, stderr } = await run([wrong.href, "rakugaki_snapshot"]);
+    expect(code).toBe(1);
+    expect(stderr).toMatch(/403/);
+    await s.page.cancel();
+    await s.exit;
+  });
+
+  it.each([
+    [[], "needs the url"],
+    [["http://127.0.0.1:5000/?t=abc"], "needs a tool"],
+    [["https://example.com/", "x"], "not a rakugaki URL"],
+    [["http://127.0.0.1:5000/", "x"], "not a rakugaki URL"],
+    [["http://127.0.0.1/?t=abc", "x"], "not a rakugaki URL"],
+    [["http://127.0.0.1:5000/?t=abc", "x", "{not json"], "not JSON"],
+    [["http://127.0.0.1:5000/?t=abc", "x", "[1]"], "a JSON object"],
+    [["http://127.0.0.1:5000/?t=abc", "x", "{}", "extra"], "Unexpected argument"],
+    [["http://127.0.0.1:5000/?t=abc", "--nope"], "Unknown option"],
+  ])("exits 2 on bad arguments: %j", async (argv, message) => {
+    const { code, stderr } = await run(argv);
+    expect(code).toBe(2);
+    expect(stderr).toContain(message);
+  });
+
+  it("exits 2 when stdin is not a JSON object", async () => {
+    const { code } = await run(["http://127.0.0.1:5000/?t=abc", "x", "-"], "nope");
+    expect(code).toBe(2);
+  });
+});
+
 it("the built CLI exits 130 on a real SIGINT and prints no stdout", async () => {
   if (!existsSync(join(root, "dist/cli.mjs"))) throw new Error("run `bun run build` first");
   const child = spawn(process.execPath, [join(root, "bin/rakugaki")], { stdio: "pipe" });

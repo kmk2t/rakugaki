@@ -1,8 +1,15 @@
 import { stat } from "node:fs/promises";
 import { networkInterfaces } from "node:os";
 import { parseArgs } from "./args.ts";
+import { runCall } from "./call.ts";
 import { fileNameOf } from "./filename.ts";
-import { createHandler, MAX_BODY_BYTES, MAX_IMAGE_BODY_BYTES, newToken } from "./handler.ts";
+import {
+  createHandler,
+  type Handler,
+  MAX_BODY_BYTES,
+  MAX_IMAGE_BODY_BYTES,
+  newToken,
+} from "./handler.ts";
 import { startServer } from "./http.ts";
 import { ImageError, type ImageFile, readImage } from "./image.ts";
 import { USAGE } from "./options.ts";
@@ -17,6 +24,7 @@ export interface CliIO {
   openUrl?(url: string): Promise<void>;
   onInterrupt?(listener: () => void): () => void;
   now?(): Date;
+  readStdin?(): Promise<string>;
 }
 
 type Outcome =
@@ -49,6 +57,7 @@ export function lanAddresses(): string[] {
 
 /** 0 received, 1 failed, 2 bad arguments, 3 cancelled, 124 timed out, 130 interrupted */
 export async function main(argv: readonly string[], io: CliIO): Promise<number> {
+  if (argv[0] === "call") return runCall(argv.slice(1), io);
   const parsed = parseArgs(argv);
   if (!parsed.ok) {
     io.stderr(`${parsed.message}\n\n${USAGE}`);
@@ -81,10 +90,15 @@ export async function main(argv: readonly string[], io: CliIO): Promise<number> 
     const html = await io.loadHtml();
     const token = newToken();
 
+    let handler: Handler | undefined;
     let finish: (outcome: Outcome) => void = () => {};
     const result = new Promise<Outcome>((resolve) => {
-      finish = resolve;
+      finish = (outcome) => {
+        handler?.end();
+        resolve(outcome);
+      };
     });
+    const now = io.now ?? (() => new Date());
 
     const offInterrupt = io.onInterrupt?.(() => finish("interrupted"));
     const lan = (io.lanAddresses ?? lanAddresses)();
@@ -98,8 +112,8 @@ export async function main(argv: readonly string[], io: CliIO): Promise<number> 
         port: options.port,
         maxBodyBytes: image ? MAX_IMAGE_BODY_BYTES : MAX_BODY_BYTES,
       },
-      (port) =>
-        createHandler({
+      (port) => {
+        handler = createHandler({
           token,
           html,
           allowedHosts: hosts.map((h) => `${h}:${port}`),
@@ -112,7 +126,7 @@ export async function main(argv: readonly string[], io: CliIO): Promise<number> 
           cancel: () => finish("cancelled"),
           async accept(svg, strokes, png) {
             try {
-              const name = fileNameOf(options.title, (io.now ?? (() => new Date()))());
+              const name = fileNameOf(options.title, now());
               const written = await writeOutputs(svg, png, out, name, options.format);
               finish({ written, strokes });
             } catch (e) {
@@ -120,7 +134,15 @@ export async function main(argv: readonly string[], io: CliIO): Promise<number> 
               throw e;
             }
           },
-        }),
+          async snapshot(png) {
+            const name = `${fileNameOf(options.title, now())}-snapshot`;
+            const { png: path } = await writeOutputs("", png, out, name, "png");
+            if (path === undefined) throw new Error("no PNG was written");
+            return path;
+          },
+        });
+        return handler;
+      },
     );
 
     const localUrl = `http://127.0.0.1:${server.port}/?t=${token}`;
