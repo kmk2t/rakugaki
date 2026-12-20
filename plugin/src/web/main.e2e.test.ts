@@ -1085,4 +1085,38 @@ describe("the agent edits the page", () => {
     expect(wrong.result.error).toEqual(expect.stringContaining("add[0].rect"));
     expect(await strokeCount(s.page)).toBe(0);
   });
+
+  it("draws a shape added with a colour only in the width of the pen, from --draft and from rakugaki call", async () => {
+    const colourOnly = { strokeStyle: "#c81e1e" };
+    const cli = await startCli(
+      "--draft",
+      await draftFile({
+        add: [{ id: "box", rect: { x: 100, y: 100, width: 300, height: 200 }, style: colourOnly }],
+      }),
+    );
+    cleanup.push(() => void cli.child.kill("SIGKILL"));
+    const s = await openScreen(browser, cli, { ...profiles.desktop, locale: "en-US" }, 1);
+    cleanup.push(() => s.context.close());
+
+    const added = await agentCall(cli, "path2draw_edit_shapes", {
+      add: [
+        { id: "ring", ellipse: { cx: 640, cy: 480, rx: 100, ry: 60 }, style: colourOnly },
+        {
+          id: "thick",
+          line: { x1: 100, y1: 800, x2: 500, y2: 800 },
+          style: { ...colourOnly, lineWidth: 14 },
+        },
+      ],
+    });
+    const state = added.result as unknown as {
+      shapes: { id: string; style: Record<string, unknown> }[];
+      defaults: { lineWidth: number };
+    };
+    const pen = state.defaults.lineWidth;
+    expect(pen).toBeGreaterThan(1);
+    const styleOf = (id: string) => state.shapes.find((shape) => shape.id === id)?.style;
+    expect(styleOf("box")).toMatchObject({ ...colourOnly, lineWidth: pen, lineCap: "round" });
+    expect(styleOf("ring")).toMatchObject({ ...colourOnly, lineWidth: pen, lineCap: "round" });
+    expect(styleOf("thick")).toMatchObject({ lineWidth: 14 });
+  });
 });

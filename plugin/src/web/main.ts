@@ -436,14 +436,33 @@ function agentDrawingTools(): AgentTool[] {
       if (locked() && !info.annotations.readOnlyHint) {
         return { error: "The person has sent the drawing or is sending it; it cannot change now" };
       }
-      return tools.call(info.name, input);
+      return tools.call(info.name, info.name === "path2draw_edit_shapes" ? withPen(input) : input);
     },
   }));
 }
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/**
+ * path2draw paints an added shape with its `style` alone, and a canvas with no lineWidth draws 1 px wide.
+ * A `style` with only a colour gets the pen's width, as a shape with no `style` does.
+ */
+function withPen(input: unknown): unknown {
+  const drawing = app?.drawing;
+  if (!drawing || !isRecord(input) || !Array.isArray(input.add)) return input;
+  const pen = { lineWidth: drawing.lineWidth, lineCap: "round", lineJoin: "round" };
+  return {
+    ...input,
+    add: input.add.map((item: unknown) =>
+      isRecord(item) && isRecord(item.style) ? { ...item, style: { ...pen, ...item.style } } : item,
+    ),
+  };
+}
+
 /** `restart` makes the app again, so that the undo history starts with the draft in it */
 async function placeDraft(draft: unknown, restart: () => void): Promise<void> {
-  const error = errorOf(await drawingTools?.call("path2draw_edit_shapes", draft));
+  const error = errorOf(await drawingTools?.call("path2draw_edit_shapes", withPen(draft)));
   if (error !== undefined) {
     showAgentNote(text.draftFailed.replace("{reason}", error), "alert");
     return;

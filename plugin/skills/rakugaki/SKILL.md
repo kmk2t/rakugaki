@@ -18,7 +18,7 @@ Reply in the user's language.
    rakugaki --title "<request in one sentence>"
    ```
 
-   It waits until the user finishes (the default limit is 600 seconds). Run it so it can wait that long: use the background mode of your shell tool, or set the tool timeout to at least 10 minutes. Run the command as it is, without redirecting its output to a file, and read the output of the background task.
+   It waits until the user finishes (the default limit is 600 seconds). Run it so it can wait that long: use the background mode of your shell tool, or set the tool timeout to at least 10 minutes. Run the command as it is, without a pipe or a redirect (no `| head`, no `> file`): a pipe holds back the `url=` line until the command exits. Read the output of the background task.
 3. **Give the user the URL in your reply, right away** (a second or so after the start; do not wait for the process to exit). The URL is printed to the standard error output as `url=`. Read the output, take the value after `url=`, and put it **on a line of its own, as plain text** (not in a code block or backticks, with no text on the same line), so the user can tap or click it. Then say in one or two sentences: open the URL on your phone (same Wi-Fi) or on this computer, draw, and press Done. Add one sentence: _anyone on the same network who knows this URL can open it._
    - The user may be on a phone, away from this computer, and cannot read a QR code on the same screen. Do not send a QR code, an image or a screenshot of one; the URL is all they need.
    - If the output says `no network address found`, the URL works on this computer only: say so.
