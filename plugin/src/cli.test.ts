@@ -14,7 +14,7 @@ import {
   pngHeader,
 } from "../testing/images.ts";
 import { type CliIO, main } from "./cli.ts";
-import { USAGE } from "./options.ts";
+import { MAX_BODY_BYTES, USAGE } from "./options.ts";
 
 const root = new URL("..", import.meta.url).pathname;
 const AT = new Date(2026, 11, 7, 1, 2, 3);
@@ -537,6 +537,62 @@ describe("--background", () => {
     ] as const) {
       expect(pixelOf(png, x, y), `${x},${y}`).toEqual(pixelOf(original, x, y));
     }
+  });
+});
+
+describe("--draft", () => {
+  const DRAFT = { add: [{ rect: { x: 100, y: 100, width: 300, height: 80 } }] };
+
+  it("sends the draft to the screen through /config, as it was in the file", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "rakugaki-test-"));
+    await writeFile(join(dir, "draft.json"), JSON.stringify(DRAFT));
+    const { io, url } = makeIO();
+    const done = main(["--draft", join(dir, "draft.json"), "-o", dir], io);
+    const u = new URL(await url);
+    const config = await (await fetch(`${u.origin}/config${u.search}`)).json();
+    expect(config.draft).toEqual(DRAFT);
+    await post(u.href);
+    expect(await done).toBe(0);
+  });
+
+  it("sends no draft without --draft", async () => {
+    const { io, url } = makeIO();
+    const done = main(["-o", await mkdtemp(join(tmpdir(), "rakugaki-test-"))], io);
+    const u = new URL(await url);
+    const config = await (await fetch(`${u.origin}/config${u.search}`)).json();
+    expect(config).not.toHaveProperty("draft");
+    await post(u.href);
+    expect(await done).toBe(0);
+  });
+
+  it.each([
+    ["missing.json", undefined, /^Cannot read --draft: .*ENOENT/],
+    ["broken.json", '{"add": [', /^--draft is not JSON: /],
+    ["list.json", "[1, 2]", /^--draft must be a JSON object: the input of path2draw_edit_shapes$/],
+    ["null.json", "null", /^--draft must be a JSON object: the input of path2draw_edit_shapes$/],
+    [
+      "big.json",
+      JSON.stringify({ add: [], pad: "x".repeat(MAX_BODY_BYTES) }),
+      new RegExp(`^--draft is too large \\(\\d+ bytes; up to ${MAX_BODY_BYTES} bytes\\)$`),
+    ],
+  ])("%s exits 2 with one line and no usage, before it listens", async (name, content, line) => {
+    const dir = await mkdtemp(join(tmpdir(), "rakugaki-test-"));
+    if (content !== undefined) await writeFile(join(dir, name), content);
+    const { io, out, err } = makeIO();
+    expect(await main(["--draft", join(dir, name)], io)).toBe(2);
+    expect(out).toEqual([]);
+    const text = err.join("");
+    expect(text).not.toContain("url=");
+    expect(text.endsWith("\n")).toBe(true);
+    expect(text.trimEnd().split("\n")).toHaveLength(1);
+    expect(text.trimEnd()).toMatch(line);
+  });
+
+  it("exits 2 when --draft is a folder", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "rakugaki-test-"));
+    const { io, err } = makeIO();
+    expect(await main(["--draft", dir], io)).toBe(2);
+    expect(err.join("")).toMatch(/^Cannot read --draft: /);
   });
 });
 

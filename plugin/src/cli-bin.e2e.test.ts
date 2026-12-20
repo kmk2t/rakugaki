@@ -164,7 +164,9 @@ it("rakugaki call runs rakugaki_snapshot in the page opened last, even when call
     await second.getByLabel("Drawing", { exact: true }).waitFor();
     const list = await call("--list");
     expect(list.code).toBe(0);
-    expect(JSON.parse(list.stdout)).toMatchObject({ tools: [{ name: "rakugaki_snapshot" }] });
+    expect(JSON.parse(list.stdout)).toMatchObject({
+      tools: expect.arrayContaining([expect.objectContaining({ name: "rakugaki_snapshot" })]),
+    });
     const fromSecond = JSON.parse((await call("rakugaki_snapshot")).stdout) as { png: string };
     expect(darkPixels(fromSecond.png)).toBe(0);
     await statusIs(first, "The agent edits the page opened on the other screen");

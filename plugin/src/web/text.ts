@@ -40,6 +40,8 @@ const ja = {
   expired: "時間切れです。閉じてよいです",
   failed: "送れませんでした。もう一度押してください",
   agentLooked: "エージェントが今の絵を見ました",
+  agentEdited: "エージェントが絵を直しました",
+  draftFailed: "叩きを置けませんでした: {reason}",
   elsewhere: "エージェントは別の画面で開いたページを直します",
 };
 
@@ -81,6 +83,8 @@ const en: Text = {
   expired: "Time is up. You can close this page.",
   failed: "Could not send. Press Done again.",
   agentLooked: "The agent looked at the drawing",
+  agentEdited: "The agent changed the drawing",
+  draftFailed: "Could not place the draft: {reason}",
   elsewhere: "The agent edits the page opened on the other screen",
 };
 

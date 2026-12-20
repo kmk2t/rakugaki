@@ -1,13 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { pngHeader } from "../testing/images.ts";
-import {
-  createHandler,
-  type HandlerOptions,
-  MAX_BODY_BYTES,
-  newToken,
-  type Req,
-  tokenMatches,
-} from "./handler.ts";
+import { createHandler, type HandlerOptions, newToken, type Req, tokenMatches } from "./handler.ts";
+import { MAX_BODY_BYTES } from "./options.ts";
 
 const TOKEN = "tok_123";
 const HOST = "127.0.0.1:5000";

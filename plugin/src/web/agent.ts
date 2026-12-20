@@ -3,14 +3,19 @@ import type { Poll, RelayCall } from "../relay.ts";
 export interface AgentTool {
   name: string;
   description: string;
-  inputSchema: Record<string, unknown>;
+  inputSchema: Readonly<Record<string, unknown>>;
+  outputSchema?: Readonly<Record<string, unknown>>;
+  annotations?: { readonly readOnlyHint: boolean };
+  /** Shown on the page after the tool ran without an error */
   note: string;
+  /** Gives the result, `{ error }` included, or throws */
   run(input: Record<string, unknown>): Promise<unknown>;
 }
 
 export interface AgentOptions {
   api(path: string): string;
-  tools: readonly AgentTool[];
+  /** Asked again for every call: the tools change when the drawing is made again */
+  tools(): readonly AgentTool[];
   stopped(): boolean;
   onRun(tool: AgentTool): void;
   /** Called with true when a page opened later gets the calls, and with false when this one gets them again */
@@ -28,20 +33,17 @@ function pageId(): string {
 }
 
 async function runCall(call: RelayCall, options: AgentOptions): Promise<unknown> {
-  if ("list" in call) {
-    return {
-      tools: options.tools.map(({ name, description, inputSchema }) => ({
-        name,
-        description,
-        inputSchema,
-      })),
-    };
+  const tools = options.tools();
+  if ("list" in call) return { tools: tools.map(({ note, run, ...info }) => info) };
+  const tool = tools.find((t) => t.name === call.tool);
+  if (!tool) {
+    const names = tools.map((t) => t.name).join(", ");
+    return { error: `There is no tool named ${call.tool}; the tools are ${names}` };
   }
-  const tool = options.tools.find((t) => t.name === call.tool);
-  if (!tool) return { error: `There is no tool named ${call.tool}` };
   try {
     const result = await tool.run({ ...call.input });
-    options.onRun(tool);
+    const failed = typeof result === "object" && result !== null && "error" in result;
+    if (!failed) options.onRun(tool);
     return result;
   } catch (e) {
     return { error: e instanceof Error ? e.message : String(e) };

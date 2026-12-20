@@ -5,6 +5,8 @@ export const MIN_SIZE = 100;
 export const MAX_SIZE = 4000;
 export const DEFAULT_TIMEOUT_SEC = 600;
 export const MAX_TIMEOUT_SEC = 86_400;
+/** The largest request the server takes without --background, and the largest file of --draft */
+export const MAX_BODY_BYTES = 5 * 1024 * 1024;
 
 export interface ReadmeCell {
   en: string;
@@ -44,6 +46,18 @@ export const OPTIONS: readonly OptionText[] = [
     readme: {
       en: "A PNG or JPEG to draw on, such as a screenshot. The drawing gets its size, and `png=` has the picture under the marks. Not with `--size` (exit code 2).",
       ja: "描く下地にする PNG か JPEG（スクショなど）。絵は画像の大きさになり、`png=` は画像に書き込みを重ねたもの。`--size` とは使えない（終了コード 2）。",
+    },
+  },
+  {
+    names: ["--draft"],
+    value: "<file>",
+    helpLines: [
+      `JSON: shapes the drawing starts with, as for path2draw_edit_shapes (up to ${MAX_BODY_BYTES / 1024 / 1024} MB).`,
+      "The person can change them; Undo does not remove them",
+    ],
+    readme: {
+      en: `Shapes the drawing starts with: a JSON file of the input of \`path2draw_edit_shapes\` (\`rakugaki call\`), up to ${MAX_BODY_BYTES / 1024 / 1024} MB. The person can change them; **Undo** does not remove them.`,
+      ja: `絵の始めに置く図形の JSON ファイル（\`rakugaki call\` の \`path2draw_edit_shapes\` の入力と同じ形。${MAX_BODY_BYTES / 1024 / 1024} MB まで）。描く人が動かしたり直したりでき、**取り消し**では消えない。`,
     },
   },
   {
