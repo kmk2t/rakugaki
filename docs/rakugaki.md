@@ -49,6 +49,34 @@ rakugaki --open --background shot.png --format both --title "Mark up what you wa
 - **No `--size`.** The drawing gets the size of the picture, so `--background` and `--size` cannot be used together (exit code 2).
 - **Red first.** The pen starts in red on a picture, so the marks stand out; black, blue and green are there too.
 
+## Start from a draft
+
+Pass `--draft` a JSON file of shapes, and the page opens with them on the paper: a draft that the agent laid out, for the person to move, change, draw over and send with **Done**. While the page is open, the agent changes the drawing with [`rakugaki call`](#rakugaki-call) as the person asks in the chat, and the change shows on the page at once.
+
+```sh
+rakugaki --draft draft.json --timeout 1800 --title "Draft of the login screen"
+```
+
+```json
+{
+  "add": [
+    { "id": "header", "rect": { "x": 40, "y": 40, "width": 1200, "height": 120 } },
+    {
+      "id": "login-button",
+      "rect": { "x": 490, "y": 700, "width": 300, "height": 90, "radius": 16 },
+      "style": { "strokeStyle": "#1d4ed8" }
+    }
+  ]
+}
+```
+
+- **The file is the input of `path2draw_edit_shapes`.** A shape is a `rect`, an `ellipse`, a `line`, a `polyline` or SVG path data, in the units of the paper (1280×960 unless `--size` says otherwise; x to the right and y down from the top-left corner). An `id` names a shape for later calls. Without a `style`, a shape is drawn with the pen the person starts with (black and thin; red on a `--background` picture; the thin line is wider on a larger paper). Up to 100 items in each of `add`, `change` and `remove`, and up to 1000 points in a `polyline`.
+- **It is checked twice.** When the command starts, it checks that the file can be read, is a JSON object and is at most 5 MB (exit code 2 otherwise, with one line on standard error). When the page opens, it checks the shapes as the tool does: if one is wrong, it places none of them and says why at the top of the page, and the person can still draw.
+- **Undo does not remove the draft.** The history starts with the draft on the paper; **Undo** takes back only what the person and the agent did after it.
+- **Each page places it.** A page opened later (on the phone after this computer) starts from the draft too, not from what was drawn on the other page.
+- **With `--background`**, the draft is drawn on the picture, in its pixels.
+- **Give it time.** The command still stops after `--timeout` (600 seconds by default). For a talk in the chat, pass a longer one, such as `--timeout 1800` (30 minutes).
+
 ## Reference
 
 ```text
@@ -61,6 +89,7 @@ rakugaki [options]
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `--title <text>`                | One line at the top of the page, such as what to draw (up to 200 characters). It also names the files: `--title login` writes `<yyyyMMdd-HHmmss>-login.png` (`…-drawing.png` without it).              |
 | `--background <file>`           | A PNG or JPEG to draw on, such as a screenshot. The drawing gets its size, and `png=` has the picture under the marks. Not with `--size` (exit code 2).                                                |
+| `--draft <file>`                | Shapes the drawing starts with: a JSON file of the input of `path2draw_edit_shapes` (`rakugaki call`), up to 5 MB. The person can change them; **Undo** does not remove them.                          |
 | `--size <WxH>`                  | Fixes the size: 100–4000 per side, such as `1280x960`. Otherwise the person can change it on the page. Lines and erasers scale to it. Above 1280x960 (960x1280 if taller), the page scrolls both ways. |
 | `--format <f>`                  | `png` (the default), `svg` or `both`: which files to write. Standard output lists the files that were written.                                                                                         |
 | `-o <folder>`, `--out <folder>` | The folder to write to (default: the folder you run the command in), made if missing. The name comes from `--title`; a file of the same name is never replaced (`-2`, `-3`, ... is added).             |
@@ -136,11 +165,17 @@ rakugaki call <url> <tool> [<json>|-]
 rakugaki call <url> --list
 ```
 
-While the page is open, the agent that started rakugaki (or any command on this computer) can run a tool in it, with the `url=` that rakugaki printed. The result is printed to standard output as one line of JSON. `<json>` is the input of the tool (default `{}`); `-` reads it from standard input. `--list` prints the tools of the page as `{"tools": [{"name", "description", "inputSchema"}]}`.
+While the page is open, the agent that started rakugaki (or any command on this computer) can run a tool in it, with the `url=` that rakugaki printed. The result is printed to standard output as one line of JSON. `<json>` is the input of the tool (default `{}`); `-` reads it from standard input. `--list` prints the tools of the page as `{"tools": [{"name", "description", "inputSchema", ...}]}`.
 
-| Tool                | Input | Result                                                                                                                                                      |
-| ------------------- | ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `rakugaki_snapshot` | `{}`  | `{"png": "<absolute path>"}`: the drawing now, as the PNG that **Done** would give, written as `<yyyyMMdd-HHmmss>-<title>-snapshot.png` in the `-o` folder. |
+| Tool                               | Input                           | Result                                                                                                                                                                              |
+| ---------------------------------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `path2draw_read_drawing`           | `{}`, or `{"ids": [...]}`       | The size of the paper, each shape with its `id`, `bounds` and `style`, `selectedIds` (the shapes the person has selected), and whether there is something to undo or redo.          |
+| `path2draw_edit_shapes`            | `{"add", "change", "remove"}`   | Adds, changes (`moveBy`, a new form, `style`, …) and removes shapes in one call, and gives the ids and the new state. A wrong item gives `{"error", "issues"}` and nothing changes. |
+| `path2draw_undo`, `path2draw_redo` | `{"steps": n}` (default 1)      | Goes back or forward in the history, which the person's strokes share, and gives the new state.                                                                                     |
+| `path2draw_export`                 | `{"format": "svg"}` or `"json"` | The drawing as SVG text, or as the saved drawing of path2draw.                                                                                                                      |
+| `rakugaki_snapshot`                | `{}`                            | `{"png": "<absolute path>"}`: the drawing now, as the PNG that **Done** would give, written as `<yyyyMMdd-HHmmss>-<title>-snapshot.png` in the `-o` folder.                         |
+
+The `path2draw_` tools are the ones of [path2draw](https://www.npmjs.com/package/path2draw) (`path2draw/agent`): `--list` prints their descriptions and input schemas, and places and sizes are in the units of the paper. After a change, the page says that the agent changed the drawing; after a read or a snapshot, that the agent looked at it.
 
 - **The page opened last runs it.** If the page is open on a phone and on this computer, the one opened last gets the calls, and the other says so. When the page opened last is closed, the other one gets them again within a minute. A call made before any page is open waits until one is, and a call is dropped when `rakugaki call` is stopped before a page runs it.
 - **It waits.** A call returns when the page has run it, one call at a time, in order. It has no timeout of its own; it ends when the drawing session ends.

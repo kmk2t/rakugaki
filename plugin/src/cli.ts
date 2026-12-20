@@ -2,17 +2,12 @@ import { stat } from "node:fs/promises";
 import { networkInterfaces } from "node:os";
 import { parseArgs } from "./args.ts";
 import { runCall } from "./call.ts";
+import { DraftError, readDraft } from "./draft.ts";
 import { fileNameOf } from "./filename.ts";
-import {
-  createHandler,
-  type Handler,
-  MAX_BODY_BYTES,
-  MAX_IMAGE_BODY_BYTES,
-  newToken,
-} from "./handler.ts";
+import { createHandler, type Handler, MAX_IMAGE_BODY_BYTES, newToken } from "./handler.ts";
 import { startServer } from "./http.ts";
 import { ImageError, type ImageFile, readImage } from "./image.ts";
-import { USAGE } from "./options.ts";
+import { MAX_BODY_BYTES, USAGE } from "./options.ts";
 import { type Written, writeOutputs } from "./output.ts";
 
 export interface CliIO {
@@ -86,6 +81,17 @@ export async function main(argv: readonly string[], io: CliIO): Promise<number> 
     }
   }
 
+  let draft: Record<string, unknown> | undefined;
+  if (options.draft !== undefined) {
+    try {
+      draft = await readDraft(options.draft);
+    } catch (e) {
+      if (!(e instanceof DraftError)) throw e;
+      io.stderr(`${e.message}\n`);
+      return 2;
+    }
+  }
+
   try {
     const html = await io.loadHtml();
     const token = newToken();
@@ -120,6 +126,7 @@ export async function main(argv: readonly string[], io: CliIO): Promise<number> 
           allowedHosts: hosts.map((h) => `${h}:${port}`),
           message: options.title,
           image,
+          draft,
           size: options.size,
           timeLeftMs: () => deadline - Date.now(),
           lanUrl: lanHost === undefined ? undefined : `http://${lanHost}:${port}/?t=${token}`,

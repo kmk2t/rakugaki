@@ -1,11 +1,10 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import type { ImageFile } from "./image.ts";
-import { MAX_SIZE, MIN_SIZE } from "./options.ts";
+import { MAX_BODY_BYTES, MAX_SIZE, MIN_SIZE } from "./options.ts";
 import { decodeBase64Png, MAX_PNG_BYTES, validatePng } from "./png.ts";
 import { createRelay, isObject, type RelayRequest, TOOL_NAME } from "./relay.ts";
 import { MAX_HEIGHT, MAX_WIDTH, SVG_SIZE_ERROR, svgSize, validateSvg } from "./svg.ts";
 
-export const MAX_BODY_BYTES = 5 * 1024 * 1024;
 export const MAX_IMAGE_BODY_BYTES = Math.ceil((MAX_PNG_BYTES * 4) / 3) + MAX_BODY_BYTES;
 
 export interface Req {
@@ -34,6 +33,8 @@ export interface HandlerOptions {
   /** Request from the agent. Goes to the screen through /config; the screen sets it with textContent */
   message?: string;
   image?: ImageFile;
+  /** The input of path2draw_edit_shapes that the screen runs when it opens */
+  draft?: Readonly<Record<string, unknown>>;
   size?: { width: number; height: number };
   timeLeftMs?(): number;
   requirePng?: boolean;
@@ -200,6 +201,7 @@ export function createHandler(options: HandlerOptions): Handler {
               ? { image: { width: image.width, height: image.height, type: image.type } }
               : {}),
             ...(options.message !== undefined ? { message: options.message } : {}),
+            ...(options.draft !== undefined ? { draft: options.draft } : {}),
             ...(options.timeLeftMs ? { timeLeftMs: Math.max(0, options.timeLeftMs()) } : {}),
             ...(options.lanUrl !== undefined && onThisPc ? { lanUrl: options.lanUrl } : {}),
           });

@@ -185,7 +185,9 @@
         overflow: hidden;
         white-space: nowrap;
       }
-      body[data-state="failed"] #status { background: #991b1b; }
+      body[data-state="failed"] #status,
+      #status[data-alert] { background: #991b1b; }
+      #status[data-alert] { max-width: 640px; border-radius: 12px; overflow-wrap: anywhere; }
       body[data-state="sent"] #status,
       body[data-state="cancelled"] #status,
       body[data-state="expired"] #status {

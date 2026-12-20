@@ -1,5 +1,6 @@
 import { createServer, type IncomingMessage, type Server } from "node:http";
-import { type Handler, MAX_BODY_BYTES } from "./handler.ts";
+import type { Handler } from "./handler.ts";
+import { MAX_BODY_BYTES } from "./options.ts";
 
 export interface RunningServer {
   address: string;

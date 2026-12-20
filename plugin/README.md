@@ -104,6 +104,16 @@ rakugaki --open --background shot.png --format both --title "Mark up what you wa
 
 The screenshot is on your local network like the page, until you press **Done**. The sizes it takes: [Mark up a screenshot](https://github.com/kmk2t/rakugaki/blob/main/docs/rakugaki.md#mark-up-a-screenshot).
 
+## Start from a draft
+
+Ask Claude for a draft: _"Put a draft of the login screen on the page."_ Claude lays out the boxes and lines itself and gives you the URL. Open it and say in the chat what to change: _"move this button to the right"_ (select a shape on the page to say "this"). Claude changes the drawing on the page you have open, looks at it, and tells you what it changed. Move or draw things yourself too, and press **Done** when it looks right; only you press **Done** or **Cancel**.
+
+```sh
+rakugaki --draft draft.json --timeout 1800 --title "Draft of the login screen"
+```
+
+The draft is shapes you can move, not a picture. Claude changes them with `rakugaki call`, a command on this computer, so it works on your phone as well. How it works: [Start from a draft](https://github.com/kmk2t/rakugaki/blob/main/docs/rakugaki.md#start-from-a-draft).
+
 ## Use it from another agent
 
 `rakugaki` is a plain command, so any agent that can run a shell command and look at an image file can use it (install it with `npm install -g rakugaki`, as in [Without Claude Code](#without-claude-code)). The command waits until you press **Done**, so the agent must run it in the background (or with a long tool timeout) and then read the `png=` file. Something like this in your `AGENTS.md`, or wherever your agent keeps its instructions, is enough:
@@ -128,6 +138,7 @@ Claude picks these for you; they are here for running `rakugaki` yourself or fro
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `--title <text>`                | One line at the top of the page, such as what to draw (up to 200 characters). It also names the files: `--title login` writes `<yyyyMMdd-HHmmss>-login.png` (`…-drawing.png` without it).              |
 | `--background <file>`           | A PNG or JPEG to draw on, such as a screenshot. The drawing gets its size, and `png=` has the picture under the marks. Not with `--size` (exit code 2).                                                |
+| `--draft <file>`                | Shapes the drawing starts with: a JSON file of the input of `path2draw_edit_shapes` (`rakugaki call`), up to 5 MB. The person can change them; **Undo** does not remove them.                          |
 | `--size <WxH>`                  | Fixes the size: 100–4000 per side, such as `1280x960`. Otherwise the person can change it on the page. Lines and erasers scale to it. Above 1280x960 (960x1280 if taller), the page scrolls both ways. |
 | `--format <f>`                  | `png` (the default), `svg` or `both`: which files to write. Standard output lists the files that were written.                                                                                         |
 | `-o <folder>`, `--out <folder>` | The folder to write to (default: the folder you run the command in), made if missing. The name comes from `--title`; a file of the same name is never replaced (`-2`, `-3`, ... is added).             |

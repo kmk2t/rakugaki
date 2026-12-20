@@ -105,10 +105,13 @@ async function openScreen(
   browser: Browser,
   cli: Cli,
   options: Parameters<Browser["newContext"]>[0],
+  strokes = 0,
+  beforeOpen?: (page: Page) => Promise<void>,
 ): Promise<Screen & { context: BrowserContext }> {
   const context = await browser.newContext(options);
   const page = await context.newPage();
   page.setDefaultTimeout(5_000);
+  await beforeOpen?.(page);
   const requests: string[] = [];
   page.on("request", (r) => {
     requests.push(r.url());
@@ -117,7 +120,7 @@ async function openScreen(
   const lang = options?.locale?.startsWith("ja") ? "ja" : "en";
   const canvas = canvasOf(page, lang);
   await canvas.waitFor();
-  await page.waitForFunction(() => document.body.dataset.strokes === "0");
+  await page.waitForFunction((n) => document.body.dataset.strokes === n, String(strokes));
   const touch = options?.hasTouch === true;
   const cdp = touch ? await context.newCDPSession(page) : undefined;
 
@@ -874,5 +877,212 @@ describe("other screen behaviour", () => {
       );
       expect(await cli.exit).toBe(0);
     }
+  });
+});
+
+interface Bounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+interface DrawingState {
+  width: number;
+  height: number;
+  shapes: { id: string; bounds: Bounds }[];
+  selectedIds: string[];
+  canUndo: boolean;
+  error?: string;
+}
+
+async function agentCall(
+  cli: Cli,
+  tool: string,
+  input?: unknown,
+): Promise<{ code: number | null; result: Record<string, unknown> }> {
+  const argv = [join(root, "bin/rakugaki"), "call", cli.url, tool];
+  if (input !== undefined) argv.push(JSON.stringify(input));
+  const child = spawn(process.execPath, argv, { stdio: "pipe" });
+  let stdout = "";
+  child.stdout?.on("data", (d) => {
+    stdout += String(d);
+  });
+  const code = await new Promise<number | null>((r) => child.on("exit", r));
+  return { code, result: stdout ? JSON.parse(stdout) : {} };
+}
+
+const readDrawing = async (cli: Cli) =>
+  (await agentCall(cli, "path2draw_read_drawing")).result as unknown as DrawingState;
+
+const boundsOf = (state: DrawingState, id: string) =>
+  state.shapes.find((shape) => shape.id === id)?.bounds;
+
+const DRAFT = {
+  add: [
+    { id: "header", rect: { x: 100, y: 100, width: 1080, height: 120, radius: 16 } },
+    {
+      id: "button",
+      rect: { x: 100, y: 600, width: 300, height: 100 },
+      style: { strokeStyle: "#1d4ed8", lineWidth: 14 },
+    },
+  ],
+};
+
+async function draftFile(draft: unknown): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), "rakugaki-draft-"));
+  const path = join(dir, "draft.json");
+  await writeFile(path, JSON.stringify(draft));
+  return path;
+}
+
+describe("the agent edits the page", () => {
+  it("--draft puts its shapes on the page, out of the reach of Undo, and Done counts them", async () => {
+    const cli = await startCli("--draft", await draftFile(DRAFT));
+    cleanup.push(() => void cli.child.kill("SIGKILL"));
+    const s = await openScreen(browser, cli, { ...profiles.mobile, locale: "en-US" }, 2);
+    cleanup.push(() => s.context.close());
+    const { page } = s;
+    expect(await page.getByRole("button", { name: "Undo", exact: true }).isDisabled()).toBe(true);
+    expect(await page.locator("#status").textContent()).toBe("");
+    await shot(page, "mobile-draft-en");
+
+    const state = await readDrawing(cli);
+    expect(state.shapes.map((shape) => shape.id)).toEqual(["header", "button"]);
+    expect(state.canUndo).toBe(false);
+    await agentCall(cli, "path2draw_edit_shapes", {
+      change: [{ id: "button", moveBy: { dx: 600, dy: 0 } }],
+    });
+    await waitForStatus(page, "The agent changed the drawing");
+    await shot(page, "mobile-draft-changed-en");
+
+    await s.press("Done");
+    await waitForStatus(page, "Sent");
+    expect(await cli.exit).toBe(0);
+    expect(cli.stdout()).toContain("strokes=2\n");
+    const svg = readFileSync(writtenIn(cli.out, "svg"), "utf8");
+    expect(svg.match(/<path\b/g)).toHaveLength(2);
+    expect(svg).toContain('stroke="#1d4ed8" stroke-width="14"');
+  });
+
+  it("tells on the page why a draft could not be placed, and the page still works", async () => {
+    const broken = { add: [{ rect: { x: 0, y: 0, width: -5, height: 10 } }] };
+    const cli = await startCli("--draft", await draftFile(broken));
+    cleanup.push(() => void cli.child.kill("SIGKILL"));
+    const s = await openScreen(browser, cli, { ...profiles.mobile, locale: "en-US" }, 0, (p) =>
+      p.clock.install(),
+    );
+    cleanup.push(() => s.context.close());
+    const { page } = s;
+    await waitForStatus(page, "Could not place the draft");
+    expect(await page.locator("#status").textContent()).toContain("add[0].rect.width");
+    await shot(page, "mobile-draft-failed-en");
+    // Past the time after which the page takes its other notes away.
+    await page.clock.fastForward(10_000);
+    expect(await page.locator("#status").textContent()).toContain("Could not place the draft");
+    await s.stroke([
+      [0.2, 0.3],
+      [0.5, 0.5],
+    ]);
+    expect(await strokeCount(page)).toBe(1);
+    await page.waitForFunction(() => document.getElementById("status")?.textContent === "");
+  });
+
+  it("moves a shape with rakugaki call, shows it on the page, undoes and redoes it, and Done has it", async () => {
+    const cli = await startCli("--draft", await draftFile(DRAFT));
+    cleanup.push(() => void cli.child.kill("SIGKILL"));
+    const s = await openScreen(browser, cli, { ...profiles.desktop, locale: "en-US" }, 2);
+    cleanup.push(() => s.context.close());
+    const { page } = s;
+    const canvas = canvasOf(page);
+    const before = await canvas.screenshot();
+
+    const moved = await agentCall(cli, "path2draw_edit_shapes", {
+      change: [{ id: "button", moveBy: { dx: 600, dy: 0 } }],
+    });
+    expect(moved.code).toBe(0);
+    expect(moved.result).toMatchObject({ changed: ["button"], undoSteps: 1 });
+    await waitForStatus(page, "The agent changed the drawing");
+    expect(await page.getByRole("button", { name: "Undo", exact: true }).isDisabled()).toBe(false);
+    await expect.poll(async () => (await canvas.screenshot()).equals(before)).toBe(false);
+    expect(boundsOf(await readDrawing(cli), "button")?.x).toBeCloseTo(700, -1);
+
+    const undone = await agentCall(cli, "path2draw_undo");
+    expect(undone.result).toMatchObject({ undone: 1, canUndo: false });
+    expect(boundsOf(await readDrawing(cli), "button")?.x).toBeCloseTo(100, -1);
+    const undo = page.getByRole("button", { name: "Undo", exact: true });
+    await expect.poll(() => undo.isDisabled()).toBe(true);
+    await expect.poll(async () => (await canvas.screenshot()).equals(before)).toBe(true);
+
+    await agentCall(cli, "path2draw_redo");
+    expect(boundsOf(await readDrawing(cli), "button")?.x).toBeCloseTo(700, -1);
+
+    await s.press("Done");
+    await waitForStatus(page, "Sent");
+    expect(await cli.exit).toBe(0);
+    expect(cli.stdout()).toContain("strokes=2\n");
+    const svg = readFileSync(writtenIn(cli.out, "svg"), "utf8");
+    expect(svg).toContain(
+      'd="M100 600L400 600L400 700L100 700Z" transform="matrix(1 0 0 1 600 0)"',
+    );
+  });
+
+  it("gives the shape the person selected in path2draw_read_drawing, and works after the paper changes", async () => {
+    const cli = await startCli("--draft", await draftFile(DRAFT));
+    cleanup.push(() => void cli.child.kill("SIGKILL"));
+    const s = await openScreen(browser, cli, { ...profiles.desktop, locale: "en-US" }, 2);
+    cleanup.push(() => s.context.close());
+    const { page } = s;
+
+    expect((await readDrawing(cli)).selectedIds).toEqual([]);
+    await s.press("Move", "radio");
+    const box = await paperBox(page);
+    await page.mouse.click(box.x + (box.width * 100) / 1280, box.y + (box.height * 650) / 960);
+    expect((await readDrawing(cli)).selectedIds).toEqual(["button"]);
+
+    await s.press("Swap width and height");
+    expect(await page.locator("#paper-size").textContent()).toBe("960×1280");
+    const swapped = await readDrawing(cli);
+    expect(swapped).toMatchObject({ width: 960, height: 1280 });
+    expect(swapped.shapes.map((shape) => shape.id)).toEqual(["header", "button"]);
+    const added = await agentCall(cli, "path2draw_edit_shapes", {
+      add: [{ id: "footer", line: { x1: 100, y1: 1200, x2: 860, y2: 1200 } }],
+    });
+    expect(added.result).toMatchObject({ added: ["footer"] });
+    await page.waitForFunction(() => document.body.dataset.strokes === "3");
+
+    await s.press("Done");
+    await waitForStatus(page, "Sent");
+    expect(await cli.exit).toBe(0);
+    expect(cli.stdout()).toContain("strokes=3\n");
+  });
+
+  it("lists the tools of path2draw, and gives an error as JSON with exit code 0 for a wrong call", async () => {
+    const cli = await startCli();
+    cleanup.push(() => void cli.child.kill("SIGKILL"));
+    const s = await openScreen(browser, cli, { ...profiles.desktop, locale: "en-US" });
+    cleanup.push(() => s.context.close());
+
+    const list = await agentCall(cli, "--list");
+    expect(list.code).toBe(0);
+    const names = (list.result.tools as { name: string }[]).map((tool) => tool.name);
+    expect(names).toEqual(
+      expect.arrayContaining([
+        "path2draw_read_drawing",
+        "path2draw_edit_shapes",
+        "path2draw_undo",
+        "path2draw_redo",
+        "path2draw_export",
+        "rakugaki_snapshot",
+      ]),
+    );
+
+    const unknown = await agentCall(cli, "path2draw_nope");
+    expect(unknown.code).toBe(0);
+    expect(unknown.result.error).toEqual(expect.stringContaining("path2draw_nope"));
+    const wrong = await agentCall(cli, "path2draw_edit_shapes", { add: [{ rect: { x: 1 } }] });
+    expect(wrong.code).toBe(0);
+    expect(wrong.result.error).toEqual(expect.stringContaining("add[0].rect"));
+    expect(await strokeCount(s.page)).toBe(0);
   });
 });

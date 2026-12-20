@@ -1,6 +1,7 @@
+import { type DrawingTools, registerDrawingTools } from "path2draw/agent";
 import { type DrawingApp, mountDrawingApp } from "path2draw/ui";
 import { beyondPage, PAGE_LANDSCAPE, pageOf } from "../paper.ts";
-import { startAgent } from "./agent.ts";
+import { type AgentTool, startAgent } from "./agent.ts";
 import { appOptions, imageScale, paperScale } from "./options.ts";
 import { pickLang, TEXT, type Text } from "./text.ts";
 
@@ -38,6 +39,7 @@ const api = (path: string): string => `${path}?t=${encodeURIComponent(token)}`;
 type State = "idle" | "sending" | "failed" | "sent" | "cancelled" | "expired";
 let state: State = "idle";
 let app: DrawingApp | undefined;
+let drawingTools: DrawingTools | undefined;
 let backgroundImage: ImageBitmap | undefined;
 
 const ended = (): boolean => state === "sent" || state === "cancelled" || state === "expired";
@@ -64,24 +66,34 @@ function syncUi(): void {
             ? text.expired
             : agentNote;
   if (status.textContent !== message) status.textContent = message;
-  status.toggleAttribute("data-quiet", agentNoteQuiet && message === agentNote);
+  const noted = message === agentNote;
+  status.toggleAttribute("data-quiet", noted && agentNoteStyle === "quiet");
+  status.toggleAttribute("data-alert", noted && agentNoteStyle === "alert");
 }
 
 const AGENT_NOTE_MS = 4_000;
 let agentNote = "";
-let agentNoteQuiet = false;
+let agentNoteStyle: "plain" | "quiet" | "alert" = "plain";
 let agentNoteTimer: ReturnType<typeof setTimeout> | undefined;
+/** The strokes when the alert was shown: it stays until that number changes */
+let alertStrokes: number | undefined;
 
-/** `quiet` only reads the note out, for a note that the page already shows elsewhere */
-function showAgentNote(note: string, quiet = false): void {
+function clearAgentNote(): void {
+  clearTimeout(agentNoteTimer);
+  agentNote = "";
+  agentNoteStyle = "plain";
+  alertStrokes = undefined;
+  syncUi();
+}
+
+/** `quiet` is only read out (the page shows it elsewhere); `alert` has no timer */
+function showAgentNote(note: string, style: typeof agentNoteStyle = "plain"): void {
   clearTimeout(agentNoteTimer);
   agentNote = note;
-  agentNoteQuiet = quiet;
+  agentNoteStyle = style;
+  alertStrokes = style === "alert" ? strokes() : undefined;
   syncUi();
-  agentNoteTimer = setTimeout(() => {
-    agentNote = "";
-    syncUi();
-  }, AGENT_NOTE_MS);
+  if (style !== "alert") agentNoteTimer = setTimeout(clearAgentNote, AGENT_NOTE_MS);
 }
 
 function setState(next: State): void {
@@ -300,6 +312,7 @@ async function start(): Promise<void> {
     image?: { width: number; height: number; type: string };
     lanUrl?: string;
     message?: string;
+    draft?: Record<string, unknown>;
     timeLeftMs?: number;
   };
   if (config.timeLeftMs !== undefined) watchDeadline(config.timeLeftMs);
@@ -356,6 +369,7 @@ async function start(): Promise<void> {
             ...(drawing.shapes.length ? { data: { ...drawing.toJSON(), width, height } } : {}),
           }
         : undefined;
+    drawingTools?.dispose();
     app?.destroy();
     app = mountDrawingApp(host, {
       ...options,
@@ -367,6 +381,7 @@ async function start(): Promise<void> {
       height,
       onChange: syncDrawing,
     });
+    drawingTools = registerDrawingTools(app.drawing);
     thickWidth = options.lineWidths[1].value;
     const label = `${width}×${height}`;
     paperSize.textContent = label;
@@ -376,34 +391,69 @@ async function start(): Promise<void> {
 
   if (config.size) setupPaperControls(config.size, mount);
   mount(config.width, config.height);
+  if (config.draft !== undefined) {
+    await placeDraft(config.draft, () => {
+      if (app) mount(app.drawing.width, app.drawing.height);
+    });
+  }
+  const snapshot: AgentTool = {
+    name: "rakugaki_snapshot",
+    description:
+      "Saves the drawing on the page now, as the PNG that Done would give, and returns its path",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    note: text.agentLooked,
+    async run() {
+      if (!app) throw new Error("the page has no drawing yet");
+      const { drawing } = app;
+      const png = await blobToBase64(await renderPng(drawing, backgroundImage));
+      return { png, width: drawing.width, height: drawing.height };
+    },
+  };
   startAgent({
     api,
     stopped: ended,
-    tools: [
-      {
-        name: "rakugaki_snapshot",
-        description:
-          "Saves the drawing on the page now, as the PNG that Done would give, and returns its path",
-        inputSchema: { type: "object", properties: {}, additionalProperties: false },
-        note: text.agentLooked,
-        async run() {
-          if (!app) throw new Error("the page has no drawing yet");
-          const { drawing } = app;
-          const png = await blobToBase64(await renderPng(drawing, backgroundImage));
-          return { png, width: drawing.width, height: drawing.height };
-        },
-      },
-    ],
+    tools: () => [...agentDrawingTools(), snapshot],
     onRun: (tool) => showAgentNote(tool.note),
     onElsewhere: (elsewhere) => {
       el("elsewhere", HTMLParagraphElement).hidden = !elsewhere;
-      if (elsewhere) showAgentNote(text.elsewhere, true);
+      if (elsewhere) showAgentNote(text.elsewhere, "quiet");
     },
   });
 }
 
+const errorOf = (result: unknown): string | undefined =>
+  typeof result === "object" && result !== null && "error" in result
+    ? String(result.error)
+    : undefined;
+
+function agentDrawingTools(): AgentTool[] {
+  const tools = drawingTools;
+  if (!tools) return [];
+  return tools.list().map((info) => ({
+    ...info,
+    note: info.annotations.readOnlyHint ? text.agentLooked : text.agentEdited,
+    async run(input) {
+      if (locked() && !info.annotations.readOnlyHint) {
+        return { error: "The person has sent the drawing or is sending it; it cannot change now" };
+      }
+      return tools.call(info.name, input);
+    },
+  }));
+}
+
+/** `restart` makes the app again, so that the undo history starts with the draft in it */
+async function placeDraft(draft: unknown, restart: () => void): Promise<void> {
+  const error = errorOf(await drawingTools?.call("path2draw_edit_shapes", draft));
+  if (error !== undefined) {
+    showAgentNote(text.draftFailed.replace("{reason}", error), "alert");
+    return;
+  }
+  restart();
+}
+
 function syncDrawing(): void {
   if (state === "failed") state = "idle";
+  if (alertStrokes !== undefined && alertStrokes !== strokes()) clearAgentNote();
   syncUi();
 }
 

@@ -16,6 +16,7 @@ export interface Options {
   open: boolean;
   title: string | undefined;
   background: string | undefined;
+  draft: string | undefined;
   port: number;
   help: boolean;
 }
@@ -67,6 +68,7 @@ export function parseArgs(argv: readonly string[]): ParseResult {
     open: false,
     title: undefined,
     background: undefined,
+    draft: undefined,
     port: 0,
     help: false,
   };
@@ -150,6 +152,12 @@ export function parseArgs(argv: readonly string[]): ParseResult {
         const value = args.shift();
         if (!value) return { ok: false, message: "--background needs a file" };
         options.background = value;
+        break;
+      }
+      case "--draft": {
+        const value = args.shift();
+        if (!value) return { ok: false, message: "--draft needs a file" };
+        options.draft = value;
         break;
       }
       default: {

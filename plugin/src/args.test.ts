@@ -23,6 +23,7 @@ it("has defaults", () => {
     open: false,
     title: undefined,
     background: undefined,
+    draft: undefined,
     port: 0,
     help: false,
   });
@@ -173,4 +174,19 @@ it("points each removed option to what replaced it", () => {
 it("lists no removed option in the usage", () => {
   for (const option of Object.keys(REMOVED)) expect(USAGE).not.toContain(`  ${option} `);
   expect(USAGE).not.toMatch(/--(description|message|save|image|colors)\b/);
+});
+
+it("reads --draft as the file of the draft, also with --background", () => {
+  expect(ok(["--draft", "draft.json"]).draft).toBe("draft.json");
+  expect(ok(["--draft", "d.json", "--background", "shot.png"])).toMatchObject({
+    draft: "d.json",
+    background: "shot.png",
+  });
+});
+
+it.each([
+  [["--draft"], "--draft needs a file"],
+  [["--draft", ""], "--draft needs a file"],
+])("rejects %j with %s", (argv, text) => {
+  expect(message(argv)).toBe(text);
 });

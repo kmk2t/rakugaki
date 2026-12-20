@@ -1,6 +1,6 @@
 ---
 name: rakugaki
-description: Ask the user to hand-draw a rough sketch in their browser and read it back as a PNG. Use when how a screen, layout, shape or diagram should look is hard to put into words ("let me draw it", "I'll sketch it"), or when you are about to ask a text question about composition or positioning that a quick drawing would answer better. Also use it to have the user mark up a screenshot of a screen you built or changed.
+description: Ask the user to hand-draw a rough sketch in their browser and read it back as a PNG. Use when how a screen, layout, shape or diagram should look is hard to put into words ("let me draw it", "I'll sketch it"), or when you are about to ask a text question about composition or positioning that a quick drawing would answer better. Also use it to have the user mark up a screenshot of a screen you built or changed, and to put a draft of a layout or diagram on the page yourself and change it as the user asks in the chat.
 ---
 
 # rakugaki: let the user draw what is hard to say
@@ -46,6 +46,42 @@ Use this when the user wants to point at things on a screen that already exists 
    - When you need exact places, read the `svg` file: the marks only, in the pixels of the image you passed. Divide by the `devicePixelRatio` to get CSS pixels, and find the elements there.
    - `strokes=0` means Done without any mark: ask whether nothing needs to change.
 4. Keep the files out of commits, as in step 5 above.
+
+## Putting a draft on the page and changing it in the chat
+
+Use this when you can lay out the shapes faster than the user can draw them (the boxes of a screen, the parts of a diagram), or when the user asks for a draft. You put the draft on the page; the user looks at it on their phone or this computer and tells you in this chat what to change ("move this button to the right"); you change it on the open page, and they see it at once. The user presses Done when it looks right.
+
+1. **Write the draft** to a JSON file outside the repository (a temporary folder): the input of the tool `path2draw_edit_shapes`.
+
+   ```json
+   {"add": [
+     {"id": "header", "rect": {"x": 40, "y": 40, "width": 1200, "height": 120}},
+     {"id": "login-button", "rect": {"x": 490, "y": 700, "width": 300, "height": 90, "radius": 16},
+      "style": {"strokeStyle": "#1d4ed8"}}
+   ]}
+   ```
+
+   - The paper is 1280 wide and 960 high (the `--size` when you pass one), with x to the right and y down from the top-left corner.
+   - Each shape has exactly one of `rect` (`x`, `y`, `width`, `height`, `radius`), `ellipse` (`cx`, `cy`, `rx`, `ry`), `line` (`x1`, `y1`, `x2`, `y2`), `polyline` (`points` as `[[x, y], ...]`, `closed`) or `path` (SVG path data).
+   - Give each shape an `id` that says what it is (`login-button`): there is no text on the page, so the ids are how you and the user name the parts. Tell the user what each box is in your reply.
+   - Draw in the page's colors, so that the user can match them: leave `style` out (the user's pen: black and thin, red on a `--background` picture), or set `strokeStyle` (and `fillStyle` for a filled shape) to black `#111111`, red `#c81e1e`, blue `#1d4ed8` or green `#15803d`. Set `lineWidth` only on the plain paper (no `--size`, no `--background`): 5 is thin and 14 thick. Elsewhere leave it out, and the shape gets the page's thin pen.
+   - One file or call takes up to 100 items in each of `add`, `change` and `remove`, and up to 1000 points in a `polyline`.
+2. **Run `rakugaki` with `--draft`, `--timeout 1800` and `--title`** in the background, as in step 2 of the steps above, and give the URL as in step 3. Say in one or two sentences: the draft is on the page; tell me here what to change, and press Done when it looks right.
+
+   ```sh
+   rakugaki --draft <file> --timeout 1800 --title "<what the draft is, in one sentence>"
+   ```
+
+3. **For each change the user asks for**, run these with the `url=` value, each in the background as well (a call waits while the page is asleep on a phone), and read each output when it finishes:
+   1. `rakugaki call <url> path2draw_read_drawing` gives every shape with its `id` and `bounds`, and `selectedIds`. When the user says "this" or "that", they mean the shapes in `selectedIds`; if none are selected and the words do not name a shape, ask which one. Read it every time: the user moves and draws too, and a page opened again on another screen starts from the draft, without the changes made on the first one.
+      - If the first read has no shapes, the page could not place the draft: send the file with `rakugaki call <url> path2draw_edit_shapes - < <file>`, fix the item its `error` names, and send it again.
+   2. `rakugaki call <url> path2draw_edit_shapes '<json>'` makes the change: `{"change": [{"id": "login-button", "moveBy": {"dx": 200, "dy": 0}}]}` moves a shape, a `rect` (or another form) in a `change` item draws it again, `style` repaints it, and `add` and `remove` (a list of ids) add and take away shapes, all in one call. A shape that has been moved keeps its move when it is drawn again: pass `"transform": [1, 0, 0, 1, 0, 0]` in the same item to draw it at the place the form says. A result with `error` changed nothing: fix the item it names (`change[0].moveBy`) and call again.
+   3. `rakugaki call <url> rakugaki_snapshot` gives `{"png": "<path>"}`. Read that PNG with the Read tool and check that the drawing shows what the user asked for. Then say in one sentence what you changed.
+
+   To take a change back, pass the `undoSteps` of its result: `rakugaki call <url> path2draw_undo '{"steps": <undoSteps>}'`. The user's own strokes are in the same history, so undo only right after your change, and read what its result says is left. `rakugaki call <url> --list` prints every tool with its input schema when you need more than this.
+4. **The user finishes.** Only the user can press Done or Cancel. Then the `rakugaki --draft` process exits: act on its exit code as in step 4 of the steps above. A `rakugaki call` that exits with code `3` means the drawing session has ended: wait for that exit code instead of calling again. Keep the drawing and the snapshots out of commits, as in step 5 above.
+
+The same calls work on a screenshot under `--background`: the paper is then the picture, in its pixels, and you can circle a part with an `ellipse` in red.
 
 ## Notes
 
