@@ -10,8 +10,8 @@ if (!version) {
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const lines = readFileSync(resolve(root, "CHANGELOG.md"), "utf8").split("\n");
-const heading = new RegExp(`^## \\[${version.replaceAll(".", "\\.")}\\]( |$)`);
-const start = lines.findIndex((line) => heading.test(line));
+const heading = `## [${version}]`;
+const start = lines.findIndex((line) => line === heading || line.startsWith(`${heading} `));
 if (start === -1) process.exit(1);
 let end = lines.findIndex((line, i) => i > start && /^## /.test(line));
 if (end === -1) end = lines.length;
