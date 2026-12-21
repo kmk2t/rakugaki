@@ -141,7 +141,6 @@ async function post(path: string, body: unknown): Promise<void> {
   if (!res.ok) throw new Error(String(res.status));
 }
 
-/** The part of the drawing that toSVG and toBlob export: on an infinite canvas, what is drawn and 16 units around it */
 function exportBox(drawing: DrawingApp["drawing"]): {
   x: number;
   y: number;
@@ -157,7 +156,6 @@ function exportBox(drawing: DrawingApp["drawing"]): {
   return { x, y, width, height };
 }
 
-/** What the button of path2draw that fits everything drawn does, which path2draw does not export: all of it in the middle of the canvas */
 // The canvas takes its size from the layout a frame after it is mounted; a page in the background draws no frames
 function afterLayout(): Promise<void> {
   return new Promise((resolve) => {
@@ -172,6 +170,7 @@ function afterLayout(): Promise<void> {
 }
 
 function fitAll(drawing: DrawingApp["drawing"]): void {
+  // path2draw exports neither its fit button's action nor the canvas element, so this reads its class name
   const room = host.querySelector(".p2d-app-canvas")?.getBoundingClientRect();
   const box = exportBox(drawing);
   const empty = box.x === 0 && box.y === 0 && box.width === 1 && box.height === 1;
@@ -299,7 +298,6 @@ async function start(): Promise<void> {
   const res = await fetch(api("/config"));
   if (!res.ok) throw new Error(`config: ${res.status}`);
   const config = (await res.json()) as {
-    /** With `height`, the paper of `--size` or `--background`; without them, an infinite canvas */
     width?: number;
     height?: number;
     image?: { width: number; height: number; type: string };
@@ -344,7 +342,6 @@ async function start(): Promise<void> {
     config.width !== undefined && config.height !== undefined
       ? { width: config.width, height: config.height }
       : undefined;
-  /** `data` (what toJSON gave) keeps its own size: a paper, or an infinite canvas */
   function mount(data?: DrawingData): void {
     let scale: { scale: number } | undefined;
     let canvas: DrawingAppOptions = {};

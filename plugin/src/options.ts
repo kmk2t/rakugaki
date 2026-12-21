@@ -74,7 +74,7 @@ export const OPTIONS: readonly OptionText[] = [
     ],
     readme: {
       en: `A paper of this size, ${MIN_SIZE}–${MAX_SIZE} per side, such as \`1280x960\`. Without it, an infinite canvas: \`png=\` has what is drawn, up to ${MAX_INFINITE_PNG_SIDE} px a side. Above 1280x960 (960x1280 if taller), it scrolls.`,
-      ja: `この大きさの紙にする。\`1280x960\` のように指定し、各辺 ${MIN_SIZE}〜${MAX_SIZE}。指定しないと無限キャンバスで、\`png=\` は描いた部分（各辺 ${MAX_INFINITE_PNG_SIDE} px まで）。線と消しゴムは紙に合わせて拡大縮小される。1280x960（縦長なら 960x1280）より大きいと、縦横にスクロールする。`,
+      ja: `この大きさの紙にする。\`1280x960\` のように指定し、各辺 ${MIN_SIZE}〜${MAX_SIZE}。指定しないと無限キャンバスで、\`png=\` は描いた部分（各辺 ${MAX_INFINITE_PNG_SIDE} px まで）。1280x960（縦長なら 960x1280）より大きいと、縦横にスクロールする。`,
     },
   },
   {

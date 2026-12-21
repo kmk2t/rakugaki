@@ -23,7 +23,6 @@ export function paperScale(width: number, height: number): number {
 
 const round1 = (n: number): number => Math.round(n * 10) / 10;
 
-/** What the hint on an empty drawing says about moving it: nothing (a paper that fits), scrolling a larger paper, or moving an infinite canvas */
 export type Hint = "plain" | "scroll" | "infinite";
 
 const HINTS = {

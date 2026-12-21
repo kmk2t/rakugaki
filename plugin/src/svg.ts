@@ -62,7 +62,6 @@ const TEXT_ATTRS: Record<string, Rule> = {
 
 const TSPAN_ATTRS: Record<string, Rule> = { x: num, y: num };
 
-/** The words of a line: characters other than `<`, `>` and `&`, and references */
 const WORDS_RE = /(?:[^<>&]|&#[0-9]{1,7};|&#x[0-9a-fA-F]{1,6};|&(?:amp|lt|gt|quot|apos);)*/y;
 const CHAR_REF_RE = /&#(?:([0-9]+)|x([0-9a-fA-F]+));/g;
 
@@ -85,7 +84,6 @@ function readWords(s: string, at: number): number | string {
   return at + words.length;
 }
 
-/** `<text>` with only `<tspan x y>` lines in it; returns where it ends */
 function readText(s: string, text: Tag): number | string {
   if (text.selfClosing) return "<text> must hold its lines";
   const bad = checkAttrs(text, TEXT_ATTRS);

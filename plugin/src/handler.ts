@@ -102,7 +102,6 @@ function relayRequestOf(value: unknown): RelayRequest | string {
 
 export function createHandler(options: HandlerOptions): Handler {
   let accepted = false;
-  /** The paper of the page; without it, the page is an infinite canvas */
   const fixedSize = options.image ?? options.size;
   const maxBodyBytes = options.image ? MAX_IMAGE_BODY_BYTES : MAX_BODY_BYTES;
   const maxPngBytes = options.image ? MAX_PNG_BYTES : MAX_BODY_BYTES;
