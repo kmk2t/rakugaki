@@ -23,11 +23,7 @@ export interface CliIO {
 }
 
 type Outcome =
-  | { written: Written; strokes: number }
-  | Error
-  | "timeout"
-  | "interrupted"
-  | "cancelled";
+  { written: Written; strokes: number } | Error | "timeout" | "interrupted" | "cancelled";
 
 async function isFile(path: string): Promise<boolean> {
   try {

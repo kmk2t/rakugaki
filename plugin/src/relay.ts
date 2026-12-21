@@ -1,8 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 export type RelayRequest =
-  | { tool: string; input: Readonly<Record<string, unknown>> }
-  | { list: true };
+  { tool: string; input: Readonly<Record<string, unknown>> } | { list: true };
 
 export type RelayCall = RelayRequest & { id: string };
 
