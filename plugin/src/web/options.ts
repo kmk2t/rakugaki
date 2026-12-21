@@ -22,11 +22,20 @@ export function paperScale(width: number, height: number): number {
 
 const round1 = (n: number): number => Math.round(n * 10) / 10;
 
+/** What the hint on an empty drawing says about moving it: nothing (a paper that fits), scrolling a larger paper, or moving an infinite canvas */
+export type Hint = "plain" | "scroll" | "infinite";
+
+const HINTS = {
+  plain: { touch: "hint", mouse: "hintMouse" },
+  scroll: { touch: "hintScroll", mouse: "hintScrollMouse" },
+  infinite: { touch: "hintInfinite", mouse: "hintInfiniteMouse" },
+} as const satisfies Record<Hint, Record<"touch" | "mouse", keyof Text>>;
+
 export function appOptions(
   text: Text,
   lang: Lang,
   coarse: boolean,
-  scrolls: boolean,
+  hint: Hint,
   image?: { scale: number },
 ) {
   const k = image?.scale ?? 1;
@@ -73,13 +82,7 @@ export function appOptions(
       undo: text.undo,
       redo: text.redo,
       clear: text.clear,
-      drawHere: coarse
-        ? scrolls
-          ? text.hintScroll
-          : text.hint
-        : scrolls
-          ? text.hintScrollMouse
-          : text.hintMouse,
+      drawHere: text[HINTS[hint][coarse ? "touch" : "mouse"]],
     },
   } satisfies DrawingAppOptions;
 }

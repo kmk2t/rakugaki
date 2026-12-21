@@ -110,11 +110,8 @@
         font-weight: 700;
         white-space: nowrap;
       }
-      #paper-swap, #paper-size, #cancel { height: 44px; font-size: 15px; border-color: var(--line); }
-      #paper-swap { width: 44px; padding: 0; }
-      #paper-swap :where(svg) { display: block; margin: auto; }
-      #paper-size { padding: 0 10px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-      #paper-swap:disabled, #paper-size:disabled, #cancel:disabled { opacity: 0.38; }
+      #cancel { height: 44px; font-size: 15px; border-color: var(--line); }
+      #cancel:disabled { opacity: 0.38; }
       #done {
         font-size: 17px;
         background: var(--accent);
@@ -124,7 +121,6 @@
       @media (width < 360px) {
         #actions, #session-actions { column-gap: 4px; }
         #cancel, #done { min-width: 64px; padding-inline: 8px; }
-        #paper-size { font-size: 13px; }
       }
 
       #lan {
@@ -233,36 +229,8 @@
       }
       dialog p { margin: 0 0 16px; font-size: 16px; line-height: 1.5; }
       .dialog-actions { display: flex; gap: 8px; justify-content: flex-end; }
-      #confirm-no, #paper-back { border-color: var(--line); }
-      #confirm-yes, #paper-apply { background: var(--accent); color: var(--on-accent); }
-      #paper-apply:disabled { background: #c3cee6; color: var(--ink); }
-      #paper-heading { margin: 0 0 16px; font-size: 18px; }
-      .paper-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-      .paper-fields label { display: grid; gap: 4px; }
-      .paper-fields input {
-        box-sizing: border-box;
-        width: 100%;
-        min-width: 0;
-        min-height: 44px;
-        border: 2px solid var(--line);
-        border-radius: 10px;
-        padding: 0 8px;
-        font: inherit;
-        font-size: 16px;
-        color: inherit;
-        touch-action: manipulation;
-        -webkit-user-select: text;
-        user-select: text;
-      }
-      .paper-fields input:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
-      .paper-fields input[aria-invalid="true"] { border-color: #991b1b; }
-      #paper-range, #paper-error { margin-top: 12px; font-size: 14px; }
-      #paper-error { color: #991b1b; }
-      #paper-error:empty { margin: 0; }
-      /* Near the top, the fields and Apply stay above the on-screen keyboard. */
-      @media (pointer: coarse) {
-        #paper-dialog:modal { margin-block: max(16px, 8vh) auto; }
-      }
+      #confirm-no { border-color: var(--line); }
+      #confirm-yes { background: var(--accent); color: var(--on-accent); }
     </style>
   </head>
   <body data-state="idle">
@@ -277,15 +245,6 @@
       <p id="message" hidden></p>
       <p id="elsewhere" data-t="elsewhere" hidden></p>
       <div id="actions">
-        <button id="paper-swap" type="button" hidden disabled>
-          <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none"
-            stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="3" y="3" width="10" height="7" rx="1" />
-            <rect x="14" y="11" width="7" height="10" rx="1" />
-            <path d="M16 4a4 4 0 0 1 4 4m-2-1 2 2 2-2M9 20a4 4 0 0 1-4-4m-2 1 2-2 2 2" />
-          </svg>
-        </button>
-        <button id="paper-size" type="button" aria-haspopup="dialog" hidden disabled></button>
         <div id="session-actions">
           <button id="cancel" type="button" data-t="cancel"></button>
           <button id="done" type="button" data-t="done"></button>
@@ -304,30 +263,6 @@
         <button id="confirm-no" type="button" data-t="no"></button>
         <button id="confirm-yes" type="button"></button>
       </div>
-    </dialog>
-
-    <dialog id="paper-dialog" aria-labelledby="paper-heading">
-      <h2 id="paper-heading" data-t="paperSize">Paper size</h2>
-      <form id="paper-form">
-        <div class="paper-fields">
-          <label for="paper-width">
-            <span data-t="paperWidth">Width</span>
-            <input id="paper-width" type="number" inputmode="numeric" step="1" required autofocus
-              aria-describedby="paper-range" />
-          </label>
-          <label for="paper-height">
-            <span data-t="paperHeight">Height</span>
-            <input id="paper-height" type="number" inputmode="numeric" step="1" required
-              aria-describedby="paper-range" />
-          </label>
-        </div>
-        <p id="paper-range"></p>
-        <p id="paper-error" role="alert"></p>
-        <div class="dialog-actions">
-          <button id="paper-back" type="button" data-t="no"></button>
-          <button id="paper-apply" type="submit" data-t="paperApply"></button>
-        </div>
-      </form>
     </dialog>
 
     <script type="module" src="./main.ts"></script>

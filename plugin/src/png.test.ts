@@ -21,7 +21,13 @@ describe("validatePng", () => {
     expect(validatePng(png)).toEqual({ ok: true, width: 1280, height: 960 });
   });
 
-  it("accepts a PNG matching expectedSize even when larger than default canvas", () => {
+  it("accepts a PNG matching expectedSize even when larger than 4000", () => {
+    expect(
+      validatePng(pngHeader(5000, 300), { expectedSize: { width: 5000, height: 300 } }).ok,
+    ).toBe(true);
+  });
+
+  it("accepts a PNG matching expectedSize", () => {
     const png = pngHeader(2000, 1500);
     expect(validatePng(png, { expectedSize: { width: 2000, height: 1500 } })).toEqual({
       ok: true,
@@ -60,9 +66,19 @@ describe("validatePng", () => {
     });
   });
 
-  it("rejects dimensions exceeding default bounds without expectedSize", () => {
-    expect(validatePng(pngHeader(1281, 960)).ok).toBe(false);
-    expect(validatePng(pngHeader(1280, 961)).ok).toBe(false);
+  it.each([
+    [37, 52],
+    [1, 1],
+    [4000, 10],
+    [10, 4000],
+  ])("accepts %i × %i of an infinite canvas, without expectedSize", (width, height) => {
+    expect(validatePng(pngHeader(width, height))).toEqual({ ok: true, width, height });
+  });
+
+  it("rejects a side over 4000 without expectedSize", () => {
+    const reason = "PNG size must be up to 4000 on each side";
+    expect(validatePng(pngHeader(4001, 960))).toEqual({ ok: false, reason });
+    expect(validatePng(pngHeader(1280, 4001))).toEqual({ ok: false, reason });
   });
 
   it("rejects dimensions exceeding global side or pixel limits", () => {

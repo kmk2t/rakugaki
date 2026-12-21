@@ -1,6 +1,7 @@
+import type { DrawingData } from "path2draw";
 import { type DrawingTools, registerDrawingTools } from "path2draw/agent";
-import { type DrawingApp, mountDrawingApp } from "path2draw/ui";
-import { beyondPage, PAGE_LANDSCAPE, pageOf } from "../paper.ts";
+import { type DrawingApp, type DrawingAppOptions, mountDrawingApp } from "path2draw/ui";
+import { beyondPage, MAX_INFINITE_PNG_SIDE, PAGE_LANDSCAPE, pageOf } from "../paper.ts";
 import { type AgentTool, startAgent } from "./agent.ts";
 import { appOptions, imageScale, paperScale } from "./options.ts";
 import { pickLang, TEXT, type Text } from "./text.ts";
@@ -29,9 +30,6 @@ const doneBtn = el("done", HTMLButtonElement);
 const confirmDialog = el("confirm", HTMLDialogElement);
 const confirmQuestion = el("confirm-question", HTMLParagraphElement);
 const confirmYes = el("confirm-yes", HTMLButtonElement);
-const paperSwap = el("paper-swap", HTMLButtonElement);
-const paperSize = el("paper-size", HTMLButtonElement);
-const paperDialog = el("paper-dialog", HTMLDialogElement);
 
 const token = new URLSearchParams(location.search).get("t") ?? "";
 const api = (path: string): string => `${path}?t=${encodeURIComponent(token)}`;
@@ -52,8 +50,6 @@ function syncUi(): void {
   if (app) app.disabled = locked();
   cancelBtn.disabled = locked();
   doneBtn.disabled = locked() || !app;
-  paperSize.disabled = doneBtn.disabled;
-  paperSwap.disabled = paperSize.disabled || app?.drawing.width === app?.drawing.height;
   doneBtn.textContent = state === "sending" ? text.sending : text.done;
   const message =
     state === "failed"
@@ -109,7 +105,6 @@ function watchDeadline(timeLeftMs: number): void {
   const expire = (): void => {
     if (state !== "idle" && state !== "failed") return;
     if (confirmDialog.open) reply(false);
-    paperDialog.close();
     setState("expired");
   };
   setTimeout(expire, timeLeftMs);
@@ -146,7 +141,31 @@ async function post(path: string, body: unknown): Promise<void> {
   if (!res.ok) throw new Error(String(res.status));
 }
 
+/** The part of the drawing that toSVG and toBlob export: on an infinite canvas, what is drawn and 16 units around it */
+function exportBox(drawing: DrawingApp["drawing"]): {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+} {
+  const [x = 0, y = 0, width = 1, height = 1] = (
+    /viewBox="([^"]*)"/.exec(drawing.toSVG())?.[1] ?? ""
+  )
+    .trim()
+    .split(/[\s,]+/)
+    .map(Number);
+  return { x, y, width, height };
+}
+
 async function renderPng(drawing: DrawingApp["drawing"], background?: ImageBitmap): Promise<Blob> {
+  if (!Number.isFinite(drawing.width)) {
+    const { width, height } = exportBox(drawing);
+    const longest = Math.max(width, height);
+    return drawing.toBlob({
+      type: "image/png",
+      ...(longest > MAX_INFINITE_PNG_SIDE ? { scale: MAX_INFINITE_PNG_SIDE / longest } : {}),
+    });
+  }
   if (!background) return drawing.toBlob({ type: "image/png" });
   const lines = await createImageBitmap(await drawing.toBlob({ type: "image/png" }));
   const canvas = document.createElement("canvas");
@@ -220,7 +239,7 @@ confirmDialog.addEventListener("cancel", (e) => {
 window.addEventListener(
   "keydown",
   (e) => {
-    if (confirmDialog.open || paperDialog.open) e.stopPropagation();
+    if (confirmDialog.open) e.stopPropagation();
   },
   { capture: true },
 );
@@ -236,79 +255,14 @@ function likelyFit(width: number, height: number): "contain" | "width" {
   return Math.min(w, (h * width) / height) < 0.45 * w ? "width" : "contain";
 }
 
-function setupPaperControls(
-  { min, max }: { min: number; max: number },
-  mount: (width: number, height: number) => void,
-): void {
-  const form = el("paper-form", HTMLFormElement);
-  const width = el("paper-width", HTMLInputElement);
-  const height = el("paper-height", HTMLInputElement);
-  const range = el("paper-range", HTMLParagraphElement);
-  const error = el("paper-error", HTMLParagraphElement);
-  const apply = el("paper-apply", HTMLButtonElement);
-  const rangeText = text.paperRange.replace("{min}", String(min)).replace("{max}", String(max));
-  range.textContent = rangeText;
-  for (const field of [width, height]) {
-    field.min = String(min);
-    field.max = String(max);
-  }
-  const syncValidation = () => {
-    for (const field of [width, height]) {
-      if (field.validity.valid) field.removeAttribute("aria-invalid");
-      else field.setAttribute("aria-invalid", "true");
-    }
-    apply.disabled = !width.validity.valid || !height.validity.valid;
-    range.hidden = apply.disabled;
-    const message = apply.disabled ? rangeText : "";
-    if (error.textContent !== message) error.textContent = message;
-  };
-  paperSwap.setAttribute("aria-label", text.paperSwap);
-  paperSwap.title = text.paperSwap;
-  paperSize.title = text.paperSize;
-  paperSwap.hidden = false;
-  paperSize.hidden = false;
-  paperSwap.addEventListener("click", () => {
-    if (!app || paperSwap.disabled) return;
-    mount(app.drawing.height, app.drawing.width);
-  });
-  paperSize.addEventListener("click", () => {
-    if (!app || paperSize.disabled) return;
-    width.value = String(app.drawing.width);
-    height.value = String(app.drawing.height);
-    syncValidation();
-    paperSize.focus();
-    paperDialog.showModal();
-    width.select();
-  });
-  form.addEventListener("input", syncValidation);
-  form.addEventListener("submit", (e) => {
-    e.preventDefault();
-    if (!app || locked() || !form.checkValidity()) return;
-    paperDialog.close();
-    const nextWidth = width.valueAsNumber;
-    const nextHeight = height.valueAsNumber;
-    if (nextWidth !== app.drawing.width || nextHeight !== app.drawing.height) {
-      mount(nextWidth, nextHeight);
-    }
-  });
-  el("paper-back", HTMLButtonElement).addEventListener("click", () => paperDialog.close());
-  paperDialog.addEventListener("click", (e) => {
-    if (e.target !== paperDialog) return;
-    const { left, top, right, bottom } = paperDialog.getBoundingClientRect();
-    if (e.clientX < left || e.clientX >= right || e.clientY < top || e.clientY >= bottom) {
-      paperDialog.close();
-    }
-  });
-}
-
 async function start(): Promise<void> {
   syncUi();
   const res = await fetch(api("/config"));
   if (!res.ok) throw new Error(`config: ${res.status}`);
   const config = (await res.json()) as {
-    width: number;
-    height: number;
-    size?: { min: number; max: number };
+    /** With `height`, the paper of `--size` or `--background`; without them, an infinite canvas */
+    width?: number;
+    height?: number;
     image?: { width: number; height: number; type: string };
     lanUrl?: string;
     message?: string;
@@ -347,53 +301,54 @@ async function start(): Promise<void> {
     });
     el("lan", HTMLDivElement).hidden = false;
   }
-  let thickWidth: number | undefined;
-  function mount(width: number, height: number): void {
-    const resized = width !== PAGE_LANDSCAPE.width || height !== PAGE_LANDSCAPE.height;
-    const scale = backgroundImage
-      ? { scale: imageScale(width, height, likelyFit(width, height)) }
-      : resized
-        ? { scale: paperScale(width, height) }
-        : undefined;
-    const scrolls = !backgroundImage && beyondPage(width, height);
-    const options = appOptions(text, lang, matchMedia("(pointer: coarse)").matches, scrolls, scale);
-    const drawing = app?.drawing;
-    const carried =
-      app && drawing
-        ? {
-            tool: app.tool,
-            color: drawing.color,
-            fill: drawing.fill,
-            lineWidth:
-              drawing.lineWidth === thickWidth ? options.lineWidths[1].value : options.lineWidth,
-            ...(drawing.shapes.length ? { data: { ...drawing.toJSON(), width, height } } : {}),
-          }
-        : undefined;
+  const paper =
+    config.width !== undefined && config.height !== undefined
+      ? { width: config.width, height: config.height }
+      : undefined;
+  /** `data` (what toJSON gave) keeps its own size: a paper, or an infinite canvas */
+  function mount(data?: DrawingData): void {
+    let scale: { scale: number } | undefined;
+    let canvas: DrawingAppOptions = {};
+    if (paper) {
+      const { width, height } = paper;
+      if (backgroundImage) {
+        scale = { scale: imageScale(width, height, likelyFit(width, height)) };
+        canvas = { backgroundImage, fit: "auto", width, height };
+      } else {
+        const resized = width !== PAGE_LANDSCAPE.width || height !== PAGE_LANDSCAPE.height;
+        if (resized) scale = { scale: paperScale(width, height) };
+        canvas = { fit: "contain", scrollBeyond: pageOf(width, height), width, height };
+      }
+    }
+    const hint = !paper
+      ? "infinite"
+      : !backgroundImage && beyondPage(paper.width, paper.height)
+        ? "scroll"
+        : "plain";
+    const options = appOptions(text, lang, matchMedia("(pointer: coarse)").matches, hint, scale);
+    const carried = app && {
+      tool: app.tool,
+      color: app.drawing.color,
+      fill: app.drawing.fill,
+      lineWidth: app.drawing.lineWidth,
+    };
     drawingTools?.dispose();
     app?.destroy();
     app = mountDrawingApp(host, {
       ...options,
       ...carried,
-      ...(backgroundImage
-        ? { backgroundImage, fit: "auto" }
-        : { fit: "contain", scrollBeyond: pageOf(width, height) }),
-      width,
-      height,
+      ...canvas,
+      ...(data ? { data } : {}),
       onChange: syncDrawing,
     });
     drawingTools = registerDrawingTools(app.drawing);
-    thickWidth = options.lineWidths[1].value;
-    const label = `${width}×${height}`;
-    paperSize.textContent = label;
-    paperSize.setAttribute("aria-label", `${text.paperSize} ${label}`);
     syncDrawing();
   }
 
-  if (config.size) setupPaperControls(config.size, mount);
-  mount(config.width, config.height);
+  mount();
   if (config.draft !== undefined) {
     await placeDraft(config.draft, () => {
-      if (app) mount(app.drawing.width, app.drawing.height);
+      if (app) mount(app.drawing.toJSON());
     });
   }
   const snapshot: AgentTool = {
@@ -404,9 +359,7 @@ async function start(): Promise<void> {
     note: text.agentLooked,
     async run() {
       if (!app) throw new Error("the page has no drawing yet");
-      const { drawing } = app;
-      const png = await blobToBase64(await renderPng(drawing, backgroundImage));
-      return { png, width: drawing.width, height: drawing.height };
+      return { png: await blobToBase64(await renderPng(app.drawing, backgroundImage)) };
     },
   };
   startAgent({

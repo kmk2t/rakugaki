@@ -1,9 +1,9 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import type { ImageFile } from "./image.ts";
-import { MAX_BODY_BYTES, MAX_SIZE, MIN_SIZE } from "./options.ts";
+import { MAX_BODY_BYTES } from "./options.ts";
 import { decodeBase64Png, MAX_PNG_BYTES, validatePng } from "./png.ts";
 import { createRelay, isObject, type RelayRequest, TOOL_NAME } from "./relay.ts";
-import { MAX_HEIGHT, MAX_WIDTH, SVG_SIZE_ERROR, svgSize, validateSvg } from "./svg.ts";
+import { validateSvg } from "./svg.ts";
 
 export const MAX_IMAGE_BODY_BYTES = Math.ceil((MAX_PNG_BYTES * 4) / 3) + MAX_BODY_BYTES;
 
@@ -83,9 +83,6 @@ const LOCAL_HOST = /^(localhost|127\.0\.0\.1):\d+$/;
 const LOOPBACK = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
 export const SNAPSHOT_TOOL = "rakugaki_snapshot";
 
-const isSide = (value: unknown): value is number =>
-  Number.isInteger(value) && (value as number) >= MIN_SIZE && (value as number) <= MAX_SIZE;
-
 function parseJson(body: Uint8Array): { value: unknown } | undefined {
   try {
     return { value: JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(body)) };
@@ -105,8 +102,10 @@ function relayRequestOf(value: unknown): RelayRequest | string {
 
 export function createHandler(options: HandlerOptions): Handler {
   let accepted = false;
+  /** The paper of the page; without it, the page is an infinite canvas */
   const fixedSize = options.image ?? options.size;
   const maxBodyBytes = options.image ? MAX_IMAGE_BODY_BYTES : MAX_BODY_BYTES;
+  const maxPngBytes = options.image ? MAX_PNG_BYTES : MAX_BODY_BYTES;
   const requirePng = options.requirePng ?? true;
   const pollMs = options.agentPollWaitMs ?? 25_000;
   const relay = createRelay(options.agentStaleMs ?? 60_000);
@@ -114,17 +113,11 @@ export function createHandler(options: HandlerOptions): Handler {
   async function snapshotOf(result: unknown): Promise<unknown> {
     if (!isObject(result)) return { error: "the page sent no PNG" };
     if ("error" in result) return result;
-    const { png, width, height } = result;
+    const { png } = result;
     if (typeof png !== "string" || !options.snapshot) return { error: "the page sent no PNG" };
-    const expectedSize =
-      fixedSize ?? (isSide(width) && isSide(height) ? { width, height } : undefined);
-    if (!expectedSize) return { error: "the page sent no size" };
     const bytes = decodeBase64Png(png);
     if (!bytes) return { error: "invalid base64 png" };
-    const checked = validatePng(bytes, {
-      expectedSize,
-      maxBytes: options.image ? MAX_PNG_BYTES : MAX_BODY_BYTES,
-    });
+    const checked = validatePng(bytes, { expectedSize: fixedSize, maxBytes: maxPngBytes });
     if (!checked.ok) return { error: checked.reason };
     try {
       return { png: await options.snapshot(bytes) };
@@ -194,9 +187,7 @@ export function createHandler(options: HandlerOptions): Handler {
           const onThisPc = /^(localhost|127\.0\.0\.1):\d+$/.test(host);
           const { image } = options;
           return json({
-            width: fixedSize?.width ?? MAX_WIDTH,
-            height: fixedSize?.height ?? MAX_HEIGHT,
-            ...(!fixedSize ? { size: { min: MIN_SIZE, max: MAX_SIZE } } : {}),
+            ...(fixedSize ? { width: fixedSize.width, height: fixedSize.height } : {}),
             ...(image
               ? { image: { width: image.width, height: image.height, type: image.type } }
               : {}),
@@ -255,9 +246,7 @@ export function createHandler(options: HandlerOptions): Handler {
         return text(400, "json");
       }
       if (typeof svg !== "string") return text(400, "svg is required");
-      const expectedSize = fixedSize ?? svgSize(svg);
-      if (!expectedSize) return text(400, SVG_SIZE_ERROR);
-      const checked = validateSvg(svg, expectedSize);
+      const checked = validateSvg(svg, fixedSize);
       if (!checked.ok) return text(400, checked.reason);
 
       let pngBytes: Uint8Array | undefined;
@@ -268,8 +257,8 @@ export function createHandler(options: HandlerOptions): Handler {
         pngBytes = decodeBase64Png(png);
         if (!pngBytes) return text(400, "invalid base64 png");
         const checkedPng = validatePng(pngBytes, {
-          expectedSize,
-          maxBytes: options.image ? MAX_PNG_BYTES : MAX_BODY_BYTES,
+          expectedSize: fixedSize,
+          maxBytes: maxPngBytes,
         });
         if (!checkedPng.ok) return text(400, checkedPng.reason);
       }

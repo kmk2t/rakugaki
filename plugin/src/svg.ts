@@ -1,9 +1,3 @@
-import { MAX_SIZE, MIN_SIZE } from "./options.ts";
-
-export const MAX_WIDTH = 1280;
-export const MAX_HEIGHT = 960;
-export const SVG_SIZE_ERROR = `size must be from ${MIN_SIZE} to ${MAX_SIZE} on each side`;
-
 export type SvgCheck = { ok: true; strokes: number } | { ok: false; reason: string };
 
 const NUM = String.raw`[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?`;
@@ -99,6 +93,10 @@ function checkAttrs(tag: Tag, allowed: Record<string, Rule>): string | undefined
   return undefined;
 }
 
+/**
+ * With `requiredSize` (a paper: `--size` or `--background`), the SVG has that size, from (0, 0).
+ * Without it (an infinite canvas), any size, with a viewBox as wide and as high, from any place.
+ */
 export function validateSvg(
   svg: string,
   requiredSize?: { width: number; height: number },
@@ -112,22 +110,20 @@ export function validateSvg(
 
   const width = Number(root.attrs.get("width"));
   const height = Number(root.attrs.get("height"));
-  if (!(width > 0 && height > 0)) return fail("width and height are required");
-  const size = requiredSize ?? paperSize(width, height);
-  if (!size) return fail(SVG_SIZE_ERROR);
+  if (!(width > 0 && height > 0 && Number.isFinite(width) && Number.isFinite(height))) {
+    return fail("width and height are required");
+  }
   const box = VIEWBOX_RE.exec(root.attrs.get("viewBox") ?? "")
     ?.slice(1)
     .map(Number);
-  const expected = [0, 0, size.width, size.height];
-  if (
-    width !== size.width ||
-    height !== size.height ||
-    !box ||
-    box.some((v, i) => v !== expected[i])
-  ) {
-    return fail(
-      `size must be ${size.width}x${size.height} with viewBox="0 0 ${size.width} ${size.height}"`,
-    );
+  if (requiredSize) {
+    const { width: w, height: h } = requiredSize;
+    const expected = [0, 0, w, h];
+    if (width !== w || height !== h || !box || box.some((v, i) => v !== expected[i])) {
+      return fail(`size must be ${w}x${h} with viewBox="0 0 ${w} ${h}"`);
+    }
+  } else if (!box || box[2] !== width || box[3] !== height) {
+    return fail("the viewBox must be as wide and as high as width and height");
   }
 
   let pos = root.end;
@@ -153,17 +149,4 @@ export function validateSvg(
   }
   if (svg.slice(pos).trim() !== "") return fail("content after </svg>");
   return { ok: true, strokes };
-}
-
-export function svgSize(svg: string): { width: number; height: number } | undefined {
-  const root = readTag(svg, 0);
-  if (typeof root === "string" || root.name !== "svg") return undefined;
-  return paperSize(Number(root.attrs.get("width")), Number(root.attrs.get("height")));
-}
-
-function paperSize(width: number, height: number): { width: number; height: number } | undefined {
-  if ([width, height].every((n) => Number.isInteger(n) && n >= MIN_SIZE && n <= MAX_SIZE)) {
-    return { width, height };
-  }
-  return undefined;
 }

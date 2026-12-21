@@ -134,18 +134,18 @@ Claude picks these for you; they are here for running `rakugaki` yourself or fro
 
 <!-- generated:options -->
 
-| Option                          | Meaning                                                                                                                                                                                                |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `--title <text>`                | One line at the top of the page, such as what to draw (up to 200 characters). It also names the files: `--title login` writes `<yyyyMMdd-HHmmss>-login.png` (`…-drawing.png` without it).              |
-| `--background <file>`           | A PNG or JPEG to draw on, such as a screenshot. The drawing gets its size, and `png=` has the picture under the marks. Not with `--size` (exit code 2).                                                |
-| `--draft <file>`                | Shapes the drawing starts with: a JSON file of the input of `path2draw_edit_shapes` (`rakugaki call`), up to 5 MB. The person can change them; **Undo** does not remove them.                          |
-| `--size <WxH>`                  | Fixes the size: 100–4000 per side, such as `1280x960`. Otherwise the person can change it on the page. Lines and erasers scale to it. Above 1280x960 (960x1280 if taller), the page scrolls both ways. |
-| `--format <f>`                  | `png` (the default), `svg` or `both`: which files to write. Standard output lists the files that were written.                                                                                         |
-| `-o <folder>`, `--out <folder>` | The folder to write to (default: the folder you run the command in), made if missing. The name comes from `--title`; a file of the same name is never replaced (`-2`, `-3`, ... is added).             |
-| `--open`                        | Open the page in this computer's default browser.                                                                                                                                                      |
-| `--port <n>`                    | The port to listen on (default: any free port).                                                                                                                                                        |
-| `--timeout <sec>`               | How long to wait for the drawing (default 600, maximum 86400). Exits with code 124 when time runs out.                                                                                                 |
-| `-h`, `--help`                  | Show the help.                                                                                                                                                                                         |
+| Option                          | Meaning                                                                                                                                                                                       |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--title <text>`                | One line at the top of the page, such as what to draw (up to 200 characters). It also names the files: `--title login` writes `<yyyyMMdd-HHmmss>-login.png` (`…-drawing.png` without it).     |
+| `--background <file>`           | A PNG or JPEG to draw on, such as a screenshot. The drawing gets its size, and `png=` has the picture under the marks. Not with `--size` (exit code 2).                                       |
+| `--draft <file>`                | Shapes the drawing starts with: a JSON file of the input of `path2draw_edit_shapes` (`rakugaki call`), up to 5 MB. The person can change them; **Undo** does not remove them.                 |
+| `--size <WxH>`                  | A paper of this size, 100–4000 per side, such as `1280x960`. Without it, an infinite canvas: `png=` has what is drawn, up to 4000 px a side. Above 1280x960 (960x1280 if taller), it scrolls. |
+| `--format <f>`                  | `png` (the default), `svg` or `both`: which files to write. Standard output lists the files that were written.                                                                                |
+| `-o <folder>`, `--out <folder>` | The folder to write to (default: the folder you run the command in), made if missing. The name comes from `--title`; a file of the same name is never replaced (`-2`, `-3`, ... is added).    |
+| `--open`                        | Open the page in this computer's default browser.                                                                                                                                             |
+| `--port <n>`                    | The port to listen on (default: any free port).                                                                                                                                               |
+| `--timeout <sec>`               | How long to wait for the drawing (default 600, maximum 86400). Exits with code 124 when time runs out.                                                                                        |
+| `-h`, `--help`                  | Show the help.                                                                                                                                                                                |
 
 <!-- /generated:options -->
 

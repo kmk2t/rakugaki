@@ -197,11 +197,7 @@ describe("--title and --size", () => {
     const { io, url } = makeIO();
     const done = main(["--title", "Draw the login", "-o", dir], io);
     const full = await url;
-    expect(await config(full)).toMatchObject({
-      width: 1280,
-      height: 960,
-      message: "Draw the login",
-    });
+    expect(await config(full)).toEqual({ message: "Draw the login" });
     await post(full);
     expect(await done).toBe(0);
   });
@@ -636,8 +632,6 @@ describe("rakugaki call", () => {
     expect(given.call).toMatchObject({ tool: "rakugaki_snapshot", input: {} });
     await s.page.reply(given.call?.id as string, {
       png: PNG.toString("base64"),
-      width: 1280,
-      height: 960,
     });
     const { code, stdout } = await call;
     expect(code).toBe(0);

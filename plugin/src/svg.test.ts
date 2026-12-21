@@ -51,9 +51,11 @@ const rejected: [string, string][] = [
   ],
   ["missing viewBox", wrap("", 'width="1280" height="960"')],
   ["viewBox over", wrap("", 'width="100" height="100" viewBox="0 0 5000 100"')],
-  ["viewBox offset", wrap("", 'width="100" height="100" viewBox="5 0 100 100"')],
+  ["viewBox taller", wrap("", 'width="100" height="100" viewBox="-5 -5 100 101"')],
   ["no size", '<svg xmlns="http://www.w3.org/2000/svg"></svg>'],
-  ["zero size", wrap("", 'width="0" height="0"')],
+  ["zero size", wrap("", 'width="0" height="0" viewBox="0 0 0 0"')],
+  ["negative size", wrap("", 'width="-10" height="10" viewBox="0 0 -10 10"')],
+  ["infinite size", wrap("", 'width="1e999" height="10" viewBox="0 0 1e999 10"')],
   ["xml declaration", `<?xml version="1.0"?>${wrap("")}`],
   ["doctype", `<!DOCTYPE svg [<!ENTITY a "b">]>${wrap("")}`],
   ["comment", wrap("<!-- hi -->")],
@@ -70,6 +72,41 @@ const rejected: [string, string][] = [
 
 it.each(rejected)("rejects %s", (_name, svg) => {
   expect(validateSvg(svg).ok).toBe(false);
+});
+
+describe("an infinite canvas (no size given)", () => {
+  it("accepts what is drawn, from a place left of and above (0, 0)", () => {
+    const svg = wrap(
+      `<rect x="-20" y="-30.5" width="37" height="52" fill="#fff"/>${goodPath}`,
+      'width="37" height="52" viewBox="-20 -30.5 37 52"',
+    );
+    expect(validateSvg(svg)).toEqual({ ok: true, strokes: 1 });
+  });
+
+  it("accepts the 1 × 1 of an empty drawing", () => {
+    const svg = wrap(
+      '<rect width="1" height="1" fill="#fff"/>',
+      'width="1" height="1" viewBox="0 0 1 1"',
+    );
+    expect(validateSvg(svg)).toEqual({ ok: true, strokes: 0 });
+  });
+
+  it("rejects a viewBox that is not as wide as the SVG", () => {
+    expect(validateSvg(wrap(goodPath, 'width="37" height="52" viewBox="-20 -30 38 52"'))).toEqual({
+      ok: false,
+      reason: "the viewBox must be as wide and as high as width and height",
+    });
+  });
+});
+
+describe("with the size of --size", () => {
+  it("rejects a viewBox that does not start at (0, 0)", () => {
+    const size = { width: 100, height: 100 };
+    expect(validateSvg(wrap("", 'width="100" height="100" viewBox="5 0 100 100"'), size)).toEqual({
+      ok: false,
+      reason: 'size must be 100x100 with viewBox="0 0 100 100"',
+    });
+  });
 });
 
 describe("with the size of --background", () => {

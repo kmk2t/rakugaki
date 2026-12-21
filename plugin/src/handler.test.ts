@@ -51,11 +51,7 @@ describe("GET", () => {
     expect(page.body).toBe("<html>screen</html>");
     expect(page.headers?.["cache-control"]).toBe("no-store");
     const config = await handler.handle(get(`/config?t=${TOKEN}`));
-    expect(JSON.parse(String(config.body ?? ""))).toEqual({
-      width: 1280,
-      height: 960,
-      size: { min: 100, max: 4000 },
-    });
+    expect(JSON.parse(String(config.body ?? ""))).toEqual({});
   });
 
   it("/config has the time left, never below 0", async () => {
@@ -106,26 +102,51 @@ describe("POST /done", () => {
     [2000, 3000],
     [100, 100],
     [4000, 4000],
-  ])("accepts matching SVG and PNG at %i×%i", async (width, height) => {
+  ])("accepts matching SVG and PNG at %i×%i on an infinite canvas", async (width, height) => {
     const { handler } = setup();
     const body = { svg: svgOf(width, height), png: pngHeader(width, height).toString("base64") };
     expect((await handler.handle(post({}, body))).status).toBe(200);
   });
 
-  it.each([
-    [99, 100],
-    [4001, 100],
-    [100, 100.5],
-  ])("rejects a paper size of %i×%s", async (width, height) => {
-    const { handler } = setup();
-    const res = await handler.handle(post({}, { svg: svgOf(width, height), png: PNG }));
-    expect(res).toMatchObject({ status: 400, body: "size must be from 100 to 4000 on each side" });
+  it("accepts on an infinite canvas a 37×52 PNG and an SVG whose viewBox starts left of and above (0, 0)", async () => {
+    const { handler, accepted } = setup();
+    const svg = svgOf(37, 52, "-120.5 -16 37 52");
+    const body = { svg, png: pngHeader(37, 52).toString("base64") };
+    expect((await handler.handle(post({}, body))).status).toBe(200);
+    expect(accepted).toMatchObject([{ svg, strokes: 1 }]);
   });
 
-  it("rejects a viewBox that differs from the selected paper size", async () => {
+  it("accepts the 1×1 of an empty drawing on an infinite canvas", async () => {
+    const { handler, accepted } = setup();
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1" viewBox="0 0 1 1"><rect width="1" height="1" fill="#fff"/></svg>';
+    const body = { svg, png: pngHeader(1, 1).toString("base64") };
+    expect((await handler.handle(post({}, body))).status).toBe(200);
+    expect(accepted).toMatchObject([{ svg, strokes: 0 }]);
+  });
+
+  it("rejects on an infinite canvas a PNG over 4000 px on a side", async () => {
+    const { handler, accepted } = setup();
+    for (const [width, height] of [
+      [4001, 300],
+      [300, 4001],
+    ] as const) {
+      const body = { svg: SVG, png: pngHeader(width, height).toString("base64") };
+      expect(await handler.handle(post({}, body))).toMatchObject({
+        status: 400,
+        body: "PNG size must be up to 4000 on each side",
+      });
+    }
+    expect(accepted).toHaveLength(0);
+  });
+
+  it("rejects on an infinite canvas an SVG whose viewBox is not as wide as its width", async () => {
     const { handler } = setup();
     const res = await handler.handle(post({}, { svg: svgOf(1280, 960, "0 0 960 960"), png: PNG }));
-    expect(res.status).toBe(400);
+    expect(res).toMatchObject({
+      status: 400,
+      body: "the viewBox must be as wide and as high as width and height",
+    });
   });
 
   it("only accepts the configured size with --size", async () => {
@@ -134,6 +155,13 @@ describe("POST /done", () => {
     const config = await handler.handle(get(`/config?t=${TOKEN}`));
     expect(JSON.parse(String(config.body))).toEqual(size);
     expect((await handler.handle(post())).status).toBe(400);
+    const otherPng = { svg: svgOf(800, 600), png: pngHeader(37, 52).toString("base64") };
+    expect(await handler.handle(post({}, otherPng))).toMatchObject({
+      status: 400,
+      body: "PNG size must be 800x600",
+    });
+    const fromElsewhere = { svg: svgOf(800, 600, "-1 0 800 600"), png: PNG };
+    expect((await handler.handle(post({}, fromElsewhere))).status).toBe(400);
     const body = { svg: svgOf(800, 600), png: pngHeader(800, 600).toString("base64") };
     expect((await handler.handle(post({}, body))).status).toBe(200);
   });
@@ -201,7 +229,7 @@ describe("POST /done", () => {
         .status,
     ).toBe(400);
     expect(
-      (await handler.handle(post({}, { svg: SVG, png: pngHeader(640, 480).toString("base64") })))
+      (await handler.handle(post({}, { svg: SVG, png: pngHeader(4001, 480).toString("base64") })))
         .status,
     ).toBe(400);
     expect(accepted).toHaveLength(0);
@@ -557,7 +585,7 @@ describe("agent relay", () => {
     expect(bodyOf(await kept)).toBe(2);
   });
 
-  it("checks the PNG of rakugaki_snapshot against the size the page has when the size is not fixed", async () => {
+  it("takes the PNG of rakugaki_snapshot of an infinite canvas at any size up to 4000 px on a side, whatever size the page says", async () => {
     const { handler, snapshots } = setupAgent();
     const snap = async (res: unknown) => {
       const caller = handler.handle(call({ tool: "rakugaki_snapshot" }));
@@ -565,13 +593,15 @@ describe("agent relay", () => {
       await handler.handle(result("p", { id: given.call.id, result: res }));
       return bodyOf(await caller);
     };
-    const png = pngHeader(640, 480).toString("base64");
-    expect(await snap({ png, width: 800, height: 600 })).toEqual({
-      error: "PNG size must be 800x600",
+    expect(await snap({ png: pngHeader(4001, 30).toString("base64") })).toEqual({
+      error: "PNG size must be up to 4000 on each side",
     });
-    expect(await snap({ png })).toEqual({ error: "the page sent no size" });
     expect(snapshots).toHaveLength(0);
-    expect(await snap({ png, width: 640, height: 480 })).toEqual({ png: "/out/snap-1.png" });
+    const png = pngHeader(37, 52).toString("base64");
+    expect(await snap({ png, width: 800, height: 600 })).toEqual({ png: "/out/snap-1.png" });
+    expect(await snap({ png: pngHeader(1, 1).toString("base64") })).toEqual({
+      png: "/out/snap-2.png",
+    });
   });
 
   it("400 for a call without a tool, and for a page id that is not one", async () => {
