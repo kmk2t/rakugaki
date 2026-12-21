@@ -250,98 +250,101 @@ const profiles = {
   },
 } as const;
 
-describe.each(Object.entries(profiles))("full flow on %s", (name, profile) => {
-  it("colour, width, eraser, undo, redo, clear and its undo, draw, Done keeps the strokes on the page", async () => {
-    const cli = await startCli();
-    cleanup.push(() => void cli.child.kill("SIGKILL"));
-    const s = await openScreen(browser, cli, { ...profile, locale: "en-US" });
-    cleanup.push(() => s.context.close());
-    const { page } = s;
-    const origin = new URL(cli.url).origin;
-    const box = await paperBox(page);
-    const [width, height] = name === "mobile" ? [374, 279] : [832, 625];
-    expect(Math.abs(box.width - width)).toBeLessThanOrEqual(1);
-    expect(Math.abs(box.height - height)).toBeLessThanOrEqual(1);
-    expect(await page.locator(".p2d-scroll:visible").count()).toBe(0);
+describe.each(Object.entries(profiles))(
+  "full flow on %s on the paper of --size 1280x960",
+  (name, profile) => {
+    it("colour, width, eraser, undo, redo, clear and its undo, draw, Done keeps the strokes on the page", async () => {
+      const cli = await startCli("--size", "1280x960");
+      cleanup.push(() => void cli.child.kill("SIGKILL"));
+      const s = await openScreen(browser, cli, { ...profile, locale: "en-US" });
+      cleanup.push(() => s.context.close());
+      const { page } = s;
+      const origin = new URL(cli.url).origin;
+      const box = await paperBox(page);
+      const [width, height] = name === "mobile" ? [374, 279] : [832, 625];
+      expect(Math.abs(box.width - width)).toBeLessThanOrEqual(1);
+      expect(Math.abs(box.height - height)).toBeLessThanOrEqual(1);
+      expect(await page.locator(".p2d-scroll:visible").count()).toBe(0);
 
-    await s.press("Red", "radio");
-    await s.press("Thick", "radio");
-    await s.stroke([
-      [0.15, 0.3],
-      [0.35, 0.3],
-      [0.55, 0.3],
-    ]);
-    expect(await strokeCount(page)).toBe(1);
+      await s.press("Red", "radio");
+      await s.press("Thick", "radio");
+      await s.stroke([
+        [0.15, 0.3],
+        [0.35, 0.3],
+        [0.55, 0.3],
+      ]);
+      expect(await strokeCount(page)).toBe(1);
 
-    await s.press("Eraser", "radio");
-    await s.stroke([
-      [0.35, 0.15],
-      [0.35, 0.3],
-      [0.35, 0.45],
-    ]);
-    expect(await strokeCount(page)).toBe(0);
+      await s.press("Eraser", "radio");
+      await s.stroke([
+        [0.35, 0.15],
+        [0.35, 0.3],
+        [0.35, 0.45],
+      ]);
+      expect(await strokeCount(page)).toBe(0);
 
-    await s.press("Undo");
-    expect(await strokeCount(page)).toBe(1);
-    await s.press("Redo");
-    expect(await strokeCount(page)).toBe(0);
+      await s.press("Undo");
+      expect(await strokeCount(page)).toBe(1);
+      await s.press("Redo");
+      expect(await strokeCount(page)).toBe(0);
 
-    await s.press("Pen", "radio");
-    await s.press("Blue", "radio");
-    await s.stroke([
-      [0.15, 0.4],
-      [0.5, 0.45],
-    ]);
-    expect(await strokeCount(page)).toBe(1);
-    await shot(page, `${name}-drawn-en`);
+      await s.press("Pen", "radio");
+      await s.press("Blue", "radio");
+      await s.stroke([
+        [0.15, 0.4],
+        [0.5, 0.45],
+      ]);
+      expect(await strokeCount(page)).toBe(1);
+      await shot(page, `${name}-drawn-en`);
 
-    const notice = page.locator(".p2d-notice-box");
-    await s.press("Clear");
-    await page.waitForFunction(() => document.body.dataset.strokes === "0");
-    expect(await page.getByRole("dialog").count()).toBe(0);
-    await notice.waitFor();
-    expect(await notice.textContent()).toContain("Everything cleared");
-    await shot(page, `${name}-cleared-en`);
-    await notice.getByRole("button", { name: "Undo" }).click();
-    await page.waitForFunction(() => document.body.dataset.strokes === "1");
-    expect(await notice.count()).toBe(0);
-    await s.press("Clear");
-    await page.waitForFunction(() => document.body.dataset.strokes === "0");
+      const notice = page.locator(".p2d-notice-box");
+      await s.press("Clear");
+      await page.waitForFunction(() => document.body.dataset.strokes === "0");
+      expect(await page.getByRole("dialog").count()).toBe(0);
+      await notice.waitFor();
+      expect(await notice.textContent()).toContain("Everything cleared");
+      await shot(page, `${name}-cleared-en`);
+      await notice.getByRole("button", { name: "Undo" }).click();
+      await page.waitForFunction(() => document.body.dataset.strokes === "1");
+      expect(await notice.count()).toBe(0);
+      await s.press("Clear");
+      await page.waitForFunction(() => document.body.dataset.strokes === "0");
 
-    await s.press("Green", "radio");
-    await s.stroke([
-      [0.2, 0.55],
-      [0.4, 0.7],
-      [0.6, 0.55],
-    ]);
-    expect(await strokeCount(page)).toBe(1);
-    await s.press("Done");
-    await waitForStatus(page, "Sent");
-    await shot(page, `${name}-sent-en`);
-    expect(await cli.exit).toBe(0);
-    expect(await page.getByRole("button", { name: "Undo" }).isDisabled()).toBe(true);
-    expect(await page.getByRole("radio", { name: "Red", includeHidden: true }).isDisabled()).toBe(
-      true,
-    );
-    expect(await page.getByRole("button", { name: "Cancel" }).isDisabled()).toBe(true);
+      await s.press("Green", "radio");
+      await s.stroke([
+        [0.2, 0.55],
+        [0.4, 0.7],
+        [0.6, 0.55],
+      ]);
+      expect(await strokeCount(page)).toBe(1);
+      await s.press("Done");
+      await waitForStatus(page, "Sent");
+      await shot(page, `${name}-sent-en`);
+      expect(await cli.exit).toBe(0);
+      expect(await page.getByRole("button", { name: "Undo" }).isDisabled()).toBe(true);
+      expect(await page.getByRole("radio", { name: "Red", includeHidden: true }).isDisabled()).toBe(
+        true,
+      );
+      expect(await page.getByRole("button", { name: "Cancel" }).isDisabled()).toBe(true);
 
-    const svg = readFileSync(writtenIn(cli.out, "svg"), "utf8");
-    expect(svg.match(/<path\b/g)).toHaveLength(1);
-    expect(svg).toContain("#15803d");
-    const counts = await paint(page, writtenIn(cli.out, "png"));
-    expect(counts.width).toBe(1280);
-    expect(counts.height).toBe(960);
-    expect(counts.green).toBeGreaterThan(500);
-    expect(counts.red).toBe(0);
-    expect(counts.blue).toBe(0);
-    expect(counts.black).toBe(0);
+      const svg = readFileSync(writtenIn(cli.out, "svg"), "utf8");
+      expect(svg.match(/<path\b/g)).toHaveLength(1);
+      expect(svg).toContain("#15803d");
+      const counts = await paint(page, writtenIn(cli.out, "png"));
+      expect(counts.width).toBe(1280);
+      expect(counts.height).toBe(960);
+      expect(counts.green).toBeGreaterThan(500);
+      expect(counts.red).toBe(0);
+      expect(counts.blue).toBe(0);
+      expect(counts.black).toBe(0);
 
-    const foreign = s.requests.filter(
-      (u) => !u.startsWith("data:") && !u.startsWith("about:") && new URL(u).origin !== origin,
-    );
-    expect(foreign).toEqual([]);
-  });
-});
+      const foreign = s.requests.filter(
+        (u) => !u.startsWith("data:") && !u.startsWith("about:") && new URL(u).origin !== origin,
+      );
+      expect(foreign).toEqual([]);
+    });
+  },
+);
 
 const scrollBar = (page: Page, axis: "x" | "y") => page.locator(`.p2d-scroll[data-axis="${axis}"]`);
 const thumbPosition = (page: Page, axis: "x" | "y") =>
@@ -370,6 +373,107 @@ async function scrollToEnd(page: Page, touch: boolean, axes: readonly ("x" | "y"
     expect(Math.abs(gap)).toBeLessThanOrEqual(1);
   }
 }
+
+describe("an infinite canvas, without --size", () => {
+  it("has no paper controls, and shows a grid of dots, a button that fits everything drawn and how to move", async () => {
+    for (const [name, profile] of Object.entries(profiles)) {
+      const cli = await startCli();
+      cleanup.push(() => void cli.child.kill("SIGKILL"));
+      const s = await openScreen(browser, cli, { ...profile, locale: "en-US" });
+      cleanup.push(() => s.context.close());
+      const { page } = s;
+      expect(await page.getByRole("button", { name: /Swap width|Paper size/ }).count()).toBe(0);
+      expect(await page.getByRole("dialog").count()).toBe(0);
+      expect(
+        await page.getByRole("button", { name: "Fit everything drawn", exact: true }).isVisible(),
+      ).toBe(true);
+      const hint =
+        name === "mobile"
+          ? "Draw with your finger or pen. Move with two fingers."
+          : "Draw with your mouse or pen. Move with the wheel.";
+      expect(await page.getByText(hint, { exact: true }).isVisible()).toBe(true);
+
+      const canvas = (await canvasOf(page).boundingBox()) as Box;
+      const box = await paperBox(page);
+      expect(box.width).toBeGreaterThan(canvas.width - 2);
+      expect(box.height).toBeGreaterThan(canvas.height - 2);
+      const img = decodePng(await canvasOf(page).screenshot({ scale: "css" }));
+      let grey = 0;
+      for (let i = 0; i < img.data.length; i += 4) {
+        const [r, g, b] = [img.data[i], img.data[i + 1], img.data[i + 2]] as number[];
+        if (r === g && g === b && (r as number) > 100 && (r as number) < 240) grey++;
+      }
+      expect(grey).toBeGreaterThan(((canvas.width / 24) * (canvas.height / 24)) / 2);
+      await shot(page, `${name}-infinite-en`);
+    }
+  });
+
+  it("takes a line drawn left of and above where the page starts in the SVG and the PNG of Done", async () => {
+    for (const [name, profile] of Object.entries(profiles)) {
+      const cli = await startCli();
+      cleanup.push(() => void cli.child.kill("SIGKILL"));
+      const s = await openScreen(browser, cli, { ...profile, locale: "en-US" });
+      cleanup.push(() => s.context.close());
+      const { page } = s;
+      const canvas = (await canvasOf(page).boundingBox()) as Box;
+      if (name === "mobile") {
+        const start = [
+          [canvas.x + 100, canvas.y + 200],
+          [canvas.x + 160, canvas.y + 260],
+        ] as const;
+        await s.touchGesture(
+          start,
+          start.map(([x, y]) => [x + 200, y + 200]),
+        );
+      } else {
+        await canvasOf(page).hover();
+        await page.mouse.wheel(-300, -300);
+      }
+      expect(await strokeCount(page)).toBe(0);
+      await s.stroke([
+        [0.04, 0.04],
+        [0.1, 0.08],
+        [0.16, 0.04],
+      ]);
+      expect(await strokeCount(page)).toBe(1);
+      await s.press("Done");
+      await waitForStatus(page, "Sent");
+      expect(await cli.exit).toBe(0);
+
+      const svg = readFileSync(writtenIn(cli.out, "svg"), "utf8");
+      const [x, y, width, height] = (/viewBox="([^"]+)"/.exec(svg)?.[1] ?? "")
+        .split(" ")
+        .map(Number) as number[];
+      expect(x).toBeLessThan(0);
+      expect(y).toBeLessThan(0);
+      expect(svg).toContain(`width="${width}" height="${height}"`);
+      const counts = await paint(page, writtenIn(cli.out, "png"));
+      expect([counts.width, counts.height]).toEqual([width, height]);
+      expect(counts.black).toBeGreaterThan(100);
+    }
+  });
+
+  it("makes the PNG of a drawing wider than 4000 smaller, to 4000 on its long side", async () => {
+    const cli = await startCli(
+      "--draft",
+      await draftFile({ add: [{ line: { x1: 0, y1: 0, x2: 9000, y2: 600 } }] }),
+    );
+    cleanup.push(() => void cli.child.kill("SIGKILL"));
+    const s = await openScreen(browser, cli, { ...profiles.desktop, locale: "en-US" }, 1);
+    cleanup.push(() => s.context.close());
+    await s.press("Done");
+    await waitForStatus(s.page, "Sent");
+    expect(await cli.exit).toBe(0);
+    const svg = readFileSync(writtenIn(cli.out, "svg"), "utf8");
+    const [, width, height] = (/<svg[^>]* width="(\d+)" height="(\d+)"/.exec(svg) ?? []).map(
+      Number,
+    ) as number[];
+    expect(width).toBeGreaterThan(9000);
+    const png = decodePng(readFileSync(writtenIn(cli.out, "png")));
+    expect(png.width).toBe(4000);
+    expect(Math.abs(png.height - ((height as number) * 4000) / (width as number))).toBeLessThan(2);
+  });
+});
 
 describe("paper size", () => {
   // Known failure: path2draw centres the hint on the paper, so on a paper wider than the phone it is cut off at the
@@ -495,159 +599,8 @@ describe("paper size", () => {
         const box = await paperBox(s.page);
         expect(box.width / box.height).toBeCloseTo(aspect, 1);
         expect(await s.page.locator(".p2d-scroll:visible").count()).toBe(0);
-        expect(
-          await s.page.locator("#paper-swap, #paper-size").filter({ visible: true }).count(),
-        ).toBe(0);
       }
     }
-  });
-});
-
-describe("changing the paper", () => {
-  it("swaps and resizes the paper on a phone, keeping strokes and paint settings in the export", async () => {
-    const cli = await startCli();
-    cleanup.push(() => void cli.child.kill("SIGKILL"));
-    const s = await openScreen(browser, cli, { ...profiles.mobile, locale: "en-US" });
-    cleanup.push(() => s.context.close());
-    const { page } = s;
-    const paperSize = page.locator("#paper-size");
-    expect(await paperSize.textContent()).toBe("1280×960");
-    await s.press("Swap width and height");
-    expect(await paperSize.textContent()).toBe("960×1280");
-    const box = await paperBox(page);
-    expect(Math.abs(box.width - 374)).toBeLessThanOrEqual(1);
-    expect(Math.abs(box.height - 497)).toBeLessThanOrEqual(1);
-    await s.stroke([
-      [0.25, 0.3],
-      [0.55, 0.5],
-    ]);
-
-    await page.keyboard.press("r");
-    const rectangle = page.getByRole("radio", { name: "Rect", exact: true });
-    expect(await rectangle.isChecked()).toBe(true);
-    await s.press("Color and width");
-    await s.press("Red", "radio");
-    await s.press("Thick", "radio");
-    await s.press("Fill", "radio");
-    await s.press("Blue", "radio");
-    await s.press("Color and width");
-
-    const changeSize = async (width: string, height: string) => {
-      await paperSize.tap();
-      await page.getByLabel("Width", { exact: true }).fill(width);
-      await page.getByLabel("Height", { exact: true }).fill(height);
-      await s.press("Apply");
-    };
-    await changeSize("100", "100");
-    expect(await page.locator("#paper-swap").isDisabled()).toBe(true);
-    expect(await strokeCount(page)).toBe(1);
-    expect(await page.getByRole("button", { name: "Undo", exact: true }).isDisabled()).toBe(true);
-    await changeSize("2000", "3000");
-    expect(await paperSize.textContent()).toBe("2000×3000");
-    expect(await strokeCount(page)).toBe(1);
-    expect(await scrollBar(page, "x").isVisible()).toBe(true);
-    expect(await scrollBar(page, "y").isVisible()).toBe(true);
-    expect(await rectangle.isChecked()).toBe(true);
-    await s.press("Color and width");
-    expect(await page.getByRole("radio", { name: "Red", exact: true }).isChecked()).toBe(true);
-    expect(await page.getByRole("radio", { name: "Thick", exact: true }).isChecked()).toBe(true);
-    await s.press("Fill", "radio");
-    expect(await page.getByRole("radio", { name: "Blue", exact: true }).isChecked()).toBe(true);
-    await s.press("Color and width");
-
-    await s.press("Done");
-    await waitForStatus(page, "Sent");
-    expect(await cli.exit).toBe(0);
-    expect(await paperSize.isDisabled()).toBe(true);
-    const svg = readFileSync(writtenIn(cli.out, "svg"), "utf8");
-    expect(svg).toContain('viewBox="0 0 2000 3000"');
-    expect(svg.match(/<path\b/g)).toHaveLength(1);
-    const png = readFileSync(writtenIn(cli.out, "png"));
-    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([2000, 3000]);
-    expect(cli.stdout().trim().split("\n")).toEqual([
-      `png=${writtenIn(cli.out, "png")}`,
-      `svg=${writtenIn(cli.out, "svg")}`,
-      "strokes=1",
-    ]);
-  });
-
-  it("validates both fields, isolates drawing shortcuts and restores keyboard focus", async () => {
-    const cli = await startCli();
-    cleanup.push(() => void cli.child.kill("SIGKILL"));
-    const s = await openScreen(browser, cli, { ...profiles.desktop, locale: "en-US" });
-    cleanup.push(() => s.context.close());
-    const { page } = s;
-    const paperSize = page.locator("#paper-size");
-    const dialog = page.getByRole("dialog", { name: "Paper size" });
-    const width = dialog.getByLabel("Width", { exact: true });
-    const height = dialog.getByLabel("Height", { exact: true });
-    const apply = dialog.getByRole("button", { name: "Apply" });
-    await s.stroke([
-      [0.2, 0.3],
-      [0.5, 0.5],
-    ]);
-    await page.keyboard.press("r");
-    await page.locator("#paper-swap").focus();
-    await page.keyboard.press("Tab");
-    expect(await paperSize.evaluate((button) => button.matches(":focus-visible"))).toBe(true);
-    await page.keyboard.press("Enter");
-    expect(await width.evaluate((field) => document.activeElement === field)).toBe(true);
-    await page.keyboard.type("50");
-    expect(await width.inputValue()).toBe("50");
-    for (const value of ["50", "4001", "100.5", ""]) {
-      await height.fill(value);
-      await width.fill("4000");
-      expect(await apply.isDisabled()).toBe(true);
-      expect(await dialog.getByRole("alert").textContent()).toBe(
-        "Enter whole numbers from 100 to 4000",
-      );
-    }
-    await height.fill("3000");
-    expect(await apply.isEnabled()).toBe(true);
-    await page.keyboard.press("p");
-    await page.keyboard.press("Control+z");
-    await page.keyboard.press("Escape");
-    await dialog.waitFor({ state: "hidden" });
-    expect(await paperSize.textContent()).toBe("1280×960");
-    expect(await paperSize.evaluate((button) => document.activeElement === button)).toBe(true);
-    expect(await page.getByRole("radio", { name: "Rect", exact: true }).isChecked()).toBe(true);
-    expect(await strokeCount(page)).toBe(1);
-
-    await page.keyboard.press("Enter");
-    await page.keyboard.press("Enter");
-    await dialog.waitFor({ state: "hidden" });
-    expect(await page.getByRole("button", { name: "Undo", exact: true }).isEnabled()).toBe(true);
-    await page.keyboard.press("Enter");
-    await dialog.click({ position: { x: 10, y: 20 } });
-    expect(await dialog.isVisible()).toBe(true);
-    await page.mouse.click(10, 10);
-    await dialog.waitFor({ state: "hidden" });
-    expect(await paperSize.textContent()).toBe("1280×960");
-
-    await page.keyboard.press("Enter");
-    await width.fill("4000");
-    await height.fill("3000");
-    await page.keyboard.press("Enter");
-    await dialog.waitFor({ state: "hidden" });
-    expect(await paperSize.textContent()).toBe("4000×3000");
-    expect(await scrollBar(page, "x").isVisible()).toBe(true);
-    expect(await scrollBar(page, "y").isVisible()).toBe(true);
-  });
-
-  it("hides the paper controls when marking up an image", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "rakugaki-paper-image-"));
-    const image = join(dir, "image.png");
-    await writeFile(
-      image,
-      makePng(800, 600, () => [255, 255, 255, 255]),
-    );
-    const cli = await startCli("--background", image);
-    cleanup.push(() => void cli.child.kill("SIGKILL"));
-    const s = await openScreen(browser, cli, { ...profiles.desktop, locale: "en-US" });
-    cleanup.push(() => s.context.close());
-    expect(await s.page.locator("#paper-swap, #paper-size").filter({ visible: true }).count()).toBe(
-      0,
-    );
   });
 });
 
@@ -747,13 +700,12 @@ describe("other screen behaviour", () => {
     cleanup.push(() => s.context.close());
     const { page } = s;
     const actions = [
-      ["button", "Swap width and height"],
-      ["button", "Paper size 1280×960"],
       ["button", "Done"],
       ["button", "Cancel"],
     ] as const;
     const controls = [
       ...actions,
+      ["button", "Fit everything drawn"],
       ["button", "Undo"],
       ["button", "Redo"],
       ["button", "Clear"],
@@ -778,9 +730,8 @@ describe("other screen behaviour", () => {
         .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
         .toBe(size.width);
       const message = await page.locator("#message").boundingBox();
-      const swap = await page.locator("#paper-swap").boundingBox();
-      if (!message || !swap) throw new Error("Missing description or paper controls");
-      expect([swap.width, swap.height]).toEqual([44, 44]);
+      const cancel = await page.locator("#cancel").boundingBox();
+      if (!message || !cancel) throw new Error("Missing description or Cancel");
       const labelsFit = async (font: string) => {
         const widths = await page.locator("#actions button").evaluateAll((buttons) =>
           buttons.map(({ id, clientWidth, scrollWidth }) => ({
@@ -797,7 +748,7 @@ describe("other screen behaviour", () => {
         }
       };
       await labelsFit("system font");
-      expect(message.x + message.width <= swap.x || message.y + message.height <= swap.y).toBe(
+      expect(message.x + message.width <= cancel.x || message.y + message.height <= cancel.y).toBe(
         true,
       );
       const fits = async (list: readonly (readonly ["button" | "radio", string])[]) => {
@@ -842,16 +793,14 @@ describe("other screen behaviour", () => {
           name,
         ).toBe(true);
       }
-      const b = await paperBox(page);
-      expect(Math.abs(b.width / b.height - 4 / 3)).toBeLessThan(0.02);
       expect(await page.getByText("Draw with your finger or pen").isVisible()).toBe(true);
       await shot(page, `mobile-${size.width}x${size.height}`);
     }
   });
 
   it.each([
-    ["ja-JP", "ja", "取り消し", "全消し", "マウスかペンで描いてください"],
-    ["en-US", "en", "Undo", "Clear", "Draw with your mouse or pen"],
+    ["ja-JP", "ja", "取り消し", "全消し", "マウスかペンで描く。ホイールで動かす"],
+    ["en-US", "en", "Undo", "Clear", "Draw with your mouse or pen. Move with the wheel."],
   ])("texts follow the language %s", async (locale, lang, undo, clear, hint) => {
     const cli = await startCli();
     cleanup.push(() => void cli.child.kill("SIGKILL"));
@@ -936,6 +885,116 @@ async function draftFile(draft: unknown): Promise<string> {
   return path;
 }
 
+describe("texts", () => {
+  const field = (page: Page) => page.getByRole("textbox", { name: "Text", exact: true });
+
+  it("writes two lines with the text tool, keeps the letters of the shortcuts in the text, and Done has the text", async () => {
+    const cli = await startCli();
+    cleanup.push(() => void cli.child.kill("SIGKILL"));
+    const s = await openScreen(browser, cli, { ...profiles.desktop, locale: "en-US" });
+    cleanup.push(() => s.context.close());
+    const { page } = s;
+    await s.press("Text", "radio");
+    const canvas = (await canvasOf(page).boundingBox()) as Box;
+    await page.mouse.click(canvas.x + 200, canvas.y + 200);
+    await field(page).waitFor();
+    await page.keyboard.type("Login & <p>");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("pt reset");
+    expect(await field(page).inputValue()).toBe("Login & <p>\npt reset");
+    expect(await page.getByRole("radio", { name: "Text", exact: true }).isChecked()).toBe(true);
+    await page.keyboard.press("Escape");
+    await field(page).waitFor({ state: "hidden" });
+    expect(await strokeCount(page)).toBe(1);
+
+    const state = (await agentCall(cli, "path2draw_read_drawing")).result as {
+      shapes: { text?: { value: string } }[];
+    };
+    expect(state.shapes.map((shape) => shape.text?.value)).toEqual(["Login & <p>\npt reset"]);
+
+    await s.press("Done");
+    await waitForStatus(page, "Sent");
+    expect(await cli.exit).toBe(0);
+    expect(cli.stdout()).toContain("strokes=1\n");
+    const svg = readFileSync(writtenIn(cli.out, "svg"), "utf8");
+    expect(svg.match(/<text\b/g)).toHaveLength(1);
+    expect(svg.match(/<tspan\b/g)).toHaveLength(2);
+    expect(svg).toContain("Login &#38; &#60;p&#62;");
+    expect(svg).toContain('font-size="20"');
+    const counts = await paint(page, writtenIn(cli.out, "png"));
+    expect(counts.black).toBeGreaterThan(100);
+  });
+
+  it.each(Object.entries(profiles))(
+    "edits a text with a double press of the edit tool on %s",
+    async (name, profile) => {
+      const cli = await startCli("--size", "1280x960");
+      cleanup.push(() => void cli.child.kill("SIGKILL"));
+      const s = await openScreen(browser, cli, { ...profile, locale: "en-US" });
+      cleanup.push(() => s.context.close());
+      const { page } = s;
+      await s.press("Text", "radio");
+      const box = await paperBox(page);
+      const at = { x: box.x + box.width * 0.3, y: box.y + box.height * 0.3 };
+      const tap = (x: number, y: number) =>
+        name === "mobile" ? page.touchscreen.tap(x, y) : page.mouse.click(x, y);
+      await tap(at.x, at.y);
+      await page.keyboard.type("Logn");
+      await page.keyboard.press("Escape");
+      await field(page).waitFor({ state: "hidden" });
+      await page.keyboard.press("a");
+      expect(
+        await page
+          .getByRole("radio", { name: "Edit", exact: true, includeHidden: true })
+          .isChecked(),
+      ).toBe(true);
+      if (name === "mobile") {
+        await tap(at.x, at.y);
+        await tap(at.x, at.y);
+      } else {
+        await page.mouse.dblclick(at.x, at.y);
+      }
+      await field(page).waitFor();
+      await page.keyboard.press("End");
+      await page.keyboard.press("ArrowLeft");
+      await page.keyboard.type("i");
+      await page.keyboard.press("Escape");
+      await field(page).waitFor({ state: "hidden" });
+      await s.press("Done");
+      await waitForStatus(page, "Sent");
+      expect(await cli.exit).toBe(0);
+      expect(readFileSync(writtenIn(cli.out, "svg"), "utf8")).toContain(">Login</tspan>");
+    },
+  );
+
+  it("writes on --background in a size that follows the scale of the picture, in red", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "rakugaki-text-image-"));
+    const image = join(dir, "image.png");
+    await writeFile(
+      image,
+      makePng(2560, 1920, () => [255, 255, 255, 255]),
+    );
+    const cli = await startCli("--background", image);
+    cleanup.push(() => void cli.child.kill("SIGKILL"));
+    const s = await openScreen(browser, cli, { ...profiles.desktop, locale: "en-US" });
+    cleanup.push(() => s.context.close());
+    const { page } = s;
+    await s.press("Text", "radio");
+    const canvas = (await canvasOf(page).boundingBox()) as Box;
+    await page.mouse.click(canvas.x + canvas.width / 3, canvas.y + canvas.height / 3);
+    await page.keyboard.type("Too small");
+    await page.keyboard.press("Escape");
+    await field(page).waitFor({ state: "hidden" });
+    await s.press("Done");
+    await waitForStatus(page, "Sent");
+    expect(await cli.exit).toBe(0);
+    const svg = readFileSync(writtenIn(cli.out, "svg"), "utf8");
+    expect(svg).toMatch(/<text\b[^>]* fill="#c81e1e"[^>]* font-size="40"/);
+    const counts = await paint(page, writtenIn(cli.out, "png"));
+    expect(counts.red).toBeGreaterThan(100);
+  });
+});
+
 describe("the agent edits the page", () => {
   it("--draft puts its shapes on the page, out of the reach of Undo, and Done counts them", async () => {
     const cli = await startCli("--draft", await draftFile(DRAFT));
@@ -964,6 +1023,37 @@ describe("the agent edits the page", () => {
     expect(svg.match(/<path\b/g)).toHaveLength(2);
     expect(svg).toContain('stroke="#1d4ed8" stroke-width="14"');
   });
+
+  it.each(Object.entries(profiles))(
+    "shows the whole of a draft 1240 wide on %s",
+    async (name, profile) => {
+      const wide = {
+        add: [
+          { id: "header", rect: { x: 0, y: 0, width: 1240, height: 120 } },
+          { id: "button", rect: { x: 0, y: 800, width: 400, height: 100 } },
+          { id: "footer", line: { x1: 0, y1: 1000, x2: 1240, y2: 1000 } },
+        ],
+      };
+      const cli = await startCli("--draft", await draftFile(wide));
+      cleanup.push(() => void cli.child.kill("SIGKILL"));
+      const s = await openScreen(browser, cli, { ...profile, locale: "en-US" }, 3);
+      cleanup.push(() => s.context.close());
+      const state = (await readDrawing(cli)) as DrawingState & {
+        infinite?: boolean;
+        x: number;
+        y: number;
+      };
+      expect(state.infinite).toBe(true);
+      expect(state.width).toBeLessThan(1240 * 1.5);
+      for (const { id, bounds } of state.shapes) {
+        expect(bounds.x, id).toBeGreaterThanOrEqual(state.x);
+        expect(bounds.y, id).toBeGreaterThanOrEqual(state.y);
+        expect(bounds.x + bounds.width, id).toBeLessThanOrEqual(state.x + state.width);
+        expect(bounds.y + bounds.height, id).toBeLessThanOrEqual(state.y + state.height);
+      }
+      await shot(s.page, `${name}-draft-wide-en`);
+    },
+  );
 
   it("tells on the page why a draft could not be placed, and the page still works", async () => {
     const broken = { add: [{ rect: { x: 0, y: 0, width: -5, height: 10 } }] };
@@ -1027,8 +1117,8 @@ describe("the agent edits the page", () => {
     );
   });
 
-  it("gives the shape the person selected in path2draw_read_drawing, and works after the paper changes", async () => {
-    const cli = await startCli("--draft", await draftFile(DRAFT));
+  it("gives the shape the person selected in path2draw_read_drawing, on the paper of --size", async () => {
+    const cli = await startCli("--size", "1280x960", "--draft", await draftFile(DRAFT));
     cleanup.push(() => void cli.child.kill("SIGKILL"));
     const s = await openScreen(browser, cli, { ...profiles.desktop, locale: "en-US" }, 2);
     cleanup.push(() => s.context.close());
@@ -1040,13 +1130,8 @@ describe("the agent edits the page", () => {
     await page.mouse.click(box.x + (box.width * 100) / 1280, box.y + (box.height * 650) / 960);
     expect((await readDrawing(cli)).selectedIds).toEqual(["button"]);
 
-    await s.press("Swap width and height");
-    expect(await page.locator("#paper-size").textContent()).toBe("960×1280");
-    const swapped = await readDrawing(cli);
-    expect(swapped).toMatchObject({ width: 960, height: 1280 });
-    expect(swapped.shapes.map((shape) => shape.id)).toEqual(["header", "button"]);
     const added = await agentCall(cli, "path2draw_edit_shapes", {
-      add: [{ id: "footer", line: { x1: 100, y1: 1200, x2: 860, y2: 1200 } }],
+      add: [{ id: "footer", line: { x1: 100, y1: 900, x2: 860, y2: 900 } }],
     });
     expect(added.result).toMatchObject({ added: ["footer"] });
     await page.waitForFunction(() => document.body.dataset.strokes === "3");

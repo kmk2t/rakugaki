@@ -1,3 +1,5 @@
+import { MAX_INFINITE_PNG_SIDE } from "./paper.ts";
+
 export const MAX_TITLE_LENGTH = 200;
 export const MAX_FILE_NAME_BYTES = 120;
 export const DEFAULT_NAME = "drawing";
@@ -64,15 +66,15 @@ export const OPTIONS: readonly OptionText[] = [
     names: ["--size"],
     value: "<WxH>",
     helpLines: [
-      `Size of the drawing, such as 1280x960, from ${MIN_SIZE} to ${MAX_SIZE} on each side`,
-      "(not with --background). Without it, the paper starts at 1280x960, and the person",
-      "can swap its sides or type another size on the page; png= has the size chosen.",
+      `A paper of this size, such as 1280x960, from ${MIN_SIZE} to ${MAX_SIZE} on each side`,
+      "(not with --background); png= has its size. Without it, the page is an infinite",
+      `canvas, and png= has what is drawn (up to ${MAX_INFINITE_PNG_SIDE} px on a side).`,
       "A size bigger than 1280x960 (960x1280 when it is taller than wide)",
       "is not shrunk to fit: it scrolls, up and down and sideways.",
     ],
     readme: {
-      en: `Fixes the size: ${MIN_SIZE}–${MAX_SIZE} per side, such as \`1280x960\`. Otherwise the person can change it on the page. Lines and erasers scale to it. Above 1280x960 (960x1280 if taller), the page scrolls both ways.`,
-      ja: `絵の大きさを固定する。\`1280x960\` のように指定し、各辺 ${MIN_SIZE}〜${MAX_SIZE}。指定しないと紙は 1280x960 で始まり、描く人が画面で変えられる。線と消しゴムはこの大きさに合わせて拡大縮小される（上限は基準の紙の大きさ）。1280x960（縦長なら 960x1280）より大きいと、縮めずに縦横にスクロールする。`,
+      en: `A paper of this size, ${MIN_SIZE}–${MAX_SIZE} per side, such as \`1280x960\`. Without it, an infinite canvas: \`png=\` has what is drawn, up to ${MAX_INFINITE_PNG_SIDE} px a side. Above 1280x960 (960x1280 if taller), it scrolls.`,
+      ja: `この大きさの紙にする。\`1280x960\` のように指定し、各辺 ${MIN_SIZE}〜${MAX_SIZE}。指定しないと無限キャンバスで、\`png=\` は描いた部分（各辺 ${MAX_INFINITE_PNG_SIDE} px まで）。1280x960（縦長なら 960x1280）より大きいと、縦横にスクロールする。`,
     },
   },
   {

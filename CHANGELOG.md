@@ -6,6 +6,12 @@ The package is 0.x, so the options and the output of the command may change in a
 
 ## [Unreleased]
 
+- **Breaking:** without `--size` (and without `--background`), the drawing page is now an infinite canvas instead of a 1280×960 paper. It has no edges: two fingers or the mouse wheel move it, the zoom goes down to 10%, a grid of dots shows where you are, and a button at the end of the zoom buttons brings everything drawn into view. The buttons that swapped the sides of the paper and typed another size are gone; pass `--size` to draw on a paper.
+- On the infinite canvas, `png=` (and the PNG of `rakugaki_snapshot`) is what is drawn with a margin of 16 around it, made smaller to fit when a side is over 4000 px; an empty drawing is 1×1. The SVG has the same box, whose top-left corner can be left of or above (0, 0). With `--size` and `--background`, both keep the size of the paper.
+- A page opened with `--draft` on the infinite canvas shows all of the draft at first, also on a phone. `path2draw_read_drawing` gives `infinite: true` and the part the person sees now.
+- New text tool on the drawing page: press where the words go, type (Enter starts a new line, and input methods work), and press Escape or elsewhere to end. Double-press a text with the edit tool to change it. The SVG has one `<text>` per text, `strokes=` counts it, and `path2draw_read_drawing` gives its words. On a `--background` picture or a `--size` paper other than 1280×960, the text grows with the lines.
+- The drawing page uses path2draw 0.0.11.
+
 ## [0.0.3] - 2026-12-21
 
 - New option `--draft <file>`: the page opens with the shapes of a JSON file on the paper, a draft that the agent laid out, and **Undo** does not take them away. While the page is open, the agent can now read, add, move, change and remove shapes with `rakugaki call` and the tools of path2draw (`path2draw_read_drawing`, `path2draw_edit_shapes`, `path2draw_undo`, `path2draw_redo`, `path2draw_export`), so you can ask it in the chat to change the drawing and see the change on the page at once. A shape that the agent adds with only a colour in its `style` is drawn with the pen width of the page, not as a thin line. The skill uses it to put a draft on the page and change it as you ask, and tells the agent to run the command without a pipe, so that the URL reaches you at once.

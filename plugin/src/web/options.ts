@@ -1,4 +1,4 @@
-import { eraserTool } from "path2draw";
+import { eraserTool, textTool } from "path2draw";
 import type { DrawingAppOptions } from "path2draw/ui";
 import { PAGE_LANDSCAPE, pageOf } from "../paper.ts";
 import type { Lang, Text } from "./text.ts";
@@ -6,6 +6,7 @@ import type { Lang, Text } from "./text.ts";
 const ERASER_RADIUS = 20;
 const ERASER_RADIUS_TOUCH = 44;
 const RED = "#c81e1e";
+const TEXT_SIZE = 20;
 const MIN_SCALE = 0.5;
 
 export function imageScale(width: number, height: number, fit: "contain" | "width"): number {
@@ -22,11 +23,19 @@ export function paperScale(width: number, height: number): number {
 
 const round1 = (n: number): number => Math.round(n * 10) / 10;
 
+export type Hint = "plain" | "scroll" | "infinite";
+
+const HINTS = {
+  plain: { touch: "hint", mouse: "hintMouse" },
+  scroll: { touch: "hintScroll", mouse: "hintScrollMouse" },
+  infinite: { touch: "hintInfinite", mouse: "hintInfiniteMouse" },
+} as const satisfies Record<Hint, Record<"touch" | "mouse", keyof Text>>;
+
 export function appOptions(
   text: Text,
   lang: Lang,
   coarse: boolean,
-  scrolls: boolean,
+  hint: Hint,
   image?: { scale: number },
 ) {
   const k = image?.scale ?? 1;
@@ -35,6 +44,9 @@ export function appOptions(
     tools: [
       "pen",
       "line",
+      image
+        ? { id: "text", make: () => textTool({ size: TEXT_SIZE * k, label: text.text }) }
+        : "text",
       "rect",
       {
         id: "eraser",
@@ -73,13 +85,8 @@ export function appOptions(
       undo: text.undo,
       redo: text.redo,
       clear: text.clear,
-      drawHere: coarse
-        ? scrolls
-          ? text.hintScroll
-          : text.hint
-        : scrolls
-          ? text.hintScrollMouse
-          : text.hintMouse,
+      text: text.text,
+      drawHere: text[HINTS[hint][coarse ? "touch" : "mouse"]],
     },
   } satisfies DrawingAppOptions;
 }

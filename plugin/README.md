@@ -72,14 +72,14 @@ Claude also offers it by itself when it is about to ask you a question about pos
 ## What happens
 
 1. **Claude gives you a URL.** It runs `rakugaki --title "Sketch the dashboard layout"`, which starts a small page on your computer, and puts the URL in its reply. The `--title` text is the one line shown at the top of the drawing page, so you can see what to draw even on your phone, where the chat is out of sight. It also names the file.
-2. **You draw, on your computer or your phone.** Open the URL in a browser on this computer and draw with the mouse, or on your phone (on the same Wi-Fi) and draw with your finger. Pen, lines, boxes, two erasers, move and edit, colors and widths, undo and redo.
+2. **You draw, on your computer or your phone.** Open the URL in a browser on this computer and draw with the mouse, or on your phone (on the same Wi-Fi) and draw with your finger. The page has no edges: move it with two fingers or the wheel. Pen, lines, text, boxes, two erasers, move and edit, colors and widths, undo and redo.
 3. **You press Done, and Claude reads the drawing.** The command saves a PNG and exits; Claude tells you what it understood and asks whether that is what you meant. **Cancel** stops without a drawing.
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/kmk2t/rakugaki/main/media/phone.png" width="900" alt="The drawing page on a computer shows the URL to open on a phone; the same page on a phone, held sideways, with the sketch drawn by finger">
 </p>
 
-What comes back is a PNG in the folder Claude works in, named after the time and the title (`20261206-022530-Sketch-the-dashboard-layout.png`; a file of the same name is never replaced), and [an SVG](https://github.com/kmk2t/rakugaki/blob/main/media/example.svg) with one `<path>` per stroke when Claude needs exact positions and sizes. The command prints:
+What comes back is a PNG in the folder Claude works in, named after the time and the title (`20261206-022530-Sketch-the-dashboard-layout.png`; a file of the same name is never replaced), and [an SVG](https://github.com/kmk2t/rakugaki/blob/main/media/example.svg) with one `<path>` per stroke and one `<text>` per text when Claude needs exact positions and sizes. The command prints:
 
 ```text
 png=/path/to/project/20261206-022530-Sketch-the-dashboard-layout.png
@@ -134,18 +134,18 @@ Claude picks these for you; they are here for running `rakugaki` yourself or fro
 
 <!-- generated:options -->
 
-| Option                          | Meaning                                                                                                                                                                                                |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `--title <text>`                | One line at the top of the page, such as what to draw (up to 200 characters). It also names the files: `--title login` writes `<yyyyMMdd-HHmmss>-login.png` (`…-drawing.png` without it).              |
-| `--background <file>`           | A PNG or JPEG to draw on, such as a screenshot. The drawing gets its size, and `png=` has the picture under the marks. Not with `--size` (exit code 2).                                                |
-| `--draft <file>`                | Shapes the drawing starts with: a JSON file of the input of `path2draw_edit_shapes` (`rakugaki call`), up to 5 MB. The person can change them; **Undo** does not remove them.                          |
-| `--size <WxH>`                  | Fixes the size: 100–4000 per side, such as `1280x960`. Otherwise the person can change it on the page. Lines and erasers scale to it. Above 1280x960 (960x1280 if taller), the page scrolls both ways. |
-| `--format <f>`                  | `png` (the default), `svg` or `both`: which files to write. Standard output lists the files that were written.                                                                                         |
-| `-o <folder>`, `--out <folder>` | The folder to write to (default: the folder you run the command in), made if missing. The name comes from `--title`; a file of the same name is never replaced (`-2`, `-3`, ... is added).             |
-| `--open`                        | Open the page in this computer's default browser.                                                                                                                                                      |
-| `--port <n>`                    | The port to listen on (default: any free port).                                                                                                                                                        |
-| `--timeout <sec>`               | How long to wait for the drawing (default 600, maximum 86400). Exits with code 124 when time runs out.                                                                                                 |
-| `-h`, `--help`                  | Show the help.                                                                                                                                                                                         |
+| Option                          | Meaning                                                                                                                                                                                       |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--title <text>`                | One line at the top of the page, such as what to draw (up to 200 characters). It also names the files: `--title login` writes `<yyyyMMdd-HHmmss>-login.png` (`…-drawing.png` without it).     |
+| `--background <file>`           | A PNG or JPEG to draw on, such as a screenshot. The drawing gets its size, and `png=` has the picture under the marks. Not with `--size` (exit code 2).                                       |
+| `--draft <file>`                | Shapes the drawing starts with: a JSON file of the input of `path2draw_edit_shapes` (`rakugaki call`), up to 5 MB. The person can change them; **Undo** does not remove them.                 |
+| `--size <WxH>`                  | A paper of this size, 100–4000 per side, such as `1280x960`. Without it, an infinite canvas: `png=` has what is drawn, up to 4000 px a side. Above 1280x960 (960x1280 if taller), it scrolls. |
+| `--format <f>`                  | `png` (the default), `svg` or `both`: which files to write. Standard output lists the files that were written.                                                                                |
+| `-o <folder>`, `--out <folder>` | The folder to write to (default: the folder you run the command in), made if missing. The name comes from `--title`; a file of the same name is never replaced (`-2`, `-3`, ... is added).    |
+| `--open`                        | Open the page in this computer's default browser.                                                                                                                                             |
+| `--port <n>`                    | The port to listen on (default: any free port).                                                                                                                                               |
+| `--timeout <sec>`               | How long to wait for the drawing (default 600, maximum 86400). Exits with code 124 when time runs out.                                                                                        |
+| `-h`, `--help`                  | Show the help.                                                                                                                                                                                |
 
 <!-- /generated:options -->
 

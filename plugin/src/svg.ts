@@ -1,9 +1,3 @@
-import { MAX_SIZE, MIN_SIZE } from "./options.ts";
-
-export const MAX_WIDTH = 1280;
-export const MAX_HEIGHT = 960;
-export const SVG_SIZE_ERROR = `size must be from ${MIN_SIZE} to ${MAX_SIZE} on each side`;
-
 export type SvgCheck = { ok: true; strokes: number } | { ok: false; reason: string };
 
 const NUM = String.raw`[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?`;
@@ -57,6 +51,60 @@ const PATH_ATTRS: Record<string, Rule> = {
 
 const ELEMENTS: Record<string, Record<string, Rule>> = { rect: RECT_ATTRS, path: PATH_ATTRS };
 
+const TEXT_ATTRS: Record<string, Rule> = {
+  transform: (v) => MATRIX_RE.test(v),
+  fill: color,
+  "fill-opacity": num,
+  "font-family": oneOf("sans-serif", "serif", "monospace"),
+  "font-size": num,
+  "xml:space": oneOf("preserve"),
+};
+
+const TSPAN_ATTRS: Record<string, Rule> = { x: num, y: num };
+
+const WORDS_RE = /(?:[^<>&]|&#[0-9]{1,7};|&#x[0-9a-fA-F]{1,6};|&(?:amp|lt|gt|quot|apos);)*/y;
+const CHAR_REF_RE = /&#(?:([0-9]+)|x([0-9a-fA-F]+));/g;
+
+const inXml = (code: number): boolean =>
+  code === 0x9 ||
+  code === 0xa ||
+  code === 0xd ||
+  (code >= 0x20 && code <= 0xd7ff) ||
+  (code >= 0xe000 && code <= 0xfffd) ||
+  (code >= 0x10000 && code <= 0x10ffff);
+
+function readWords(s: string, at: number): number | string {
+  WORDS_RE.lastIndex = at;
+  const words = WORDS_RE.exec(s)?.[0] ?? "";
+  const written = [...words.replace(CHAR_REF_RE, "")].map((c) => c.codePointAt(0) as number);
+  const referred = [...words.matchAll(CHAR_REF_RE)].map(([, dec, hex]) =>
+    dec !== undefined ? Number(dec) : Number.parseInt(hex as string, 16),
+  );
+  if (![...written, ...referred].every(inXml)) return `a character XML cannot hold at ${at}`;
+  return at + words.length;
+}
+
+function readText(s: string, text: Tag): number | string {
+  if (text.selfClosing) return "<text> must hold its lines";
+  const bad = checkAttrs(text, TEXT_ATTRS);
+  if (bad) return bad;
+  let pos = text.end;
+  for (;;) {
+    while (/\s/.test(s[pos] ?? "")) pos++;
+    if (s.startsWith("</text>", pos)) return pos + "</text>".length;
+    const line = readTag(s, pos);
+    if (typeof line === "string") return line;
+    if (line.name !== "tspan") return `element <${line.name}> is not allowed in <text>`;
+    if (line.selfClosing) return "<tspan> must hold its words";
+    const problem = checkAttrs(line, TSPAN_ATTRS);
+    if (problem) return problem;
+    const end = readWords(s, line.end);
+    if (typeof end === "string") return end;
+    if (!s.startsWith("</tspan>", end)) return `unexpected content in <tspan> at ${end}`;
+    pos = end + "</tspan>".length;
+  }
+}
+
 const ATTR_RE = /\s+([A-Za-z][A-Za-z0-9:-]*)="([^"<>&]*)"/y;
 const TAG_NAME_RE = /<([A-Za-z][A-Za-z0-9]*)/y;
 const CLOSE_RE = /\s*(\/?)>/y;
@@ -99,6 +147,10 @@ function checkAttrs(tag: Tag, allowed: Record<string, Rule>): string | undefined
   return undefined;
 }
 
+/**
+ * With `requiredSize` (a paper: `--size` or `--background`), the SVG has that size, from (0, 0).
+ * Without it (an infinite canvas), any size, with a viewBox as wide and as high, from any place.
+ */
 export function validateSvg(
   svg: string,
   requiredSize?: { width: number; height: number },
@@ -112,22 +164,20 @@ export function validateSvg(
 
   const width = Number(root.attrs.get("width"));
   const height = Number(root.attrs.get("height"));
-  if (!(width > 0 && height > 0)) return fail("width and height are required");
-  const size = requiredSize ?? paperSize(width, height);
-  if (!size) return fail(SVG_SIZE_ERROR);
+  if (!(width > 0 && height > 0 && Number.isFinite(width) && Number.isFinite(height))) {
+    return fail("width and height are required");
+  }
   const box = VIEWBOX_RE.exec(root.attrs.get("viewBox") ?? "")
     ?.slice(1)
     .map(Number);
-  const expected = [0, 0, size.width, size.height];
-  if (
-    width !== size.width ||
-    height !== size.height ||
-    !box ||
-    box.some((v, i) => v !== expected[i])
-  ) {
-    return fail(
-      `size must be ${size.width}x${size.height} with viewBox="0 0 ${size.width} ${size.height}"`,
-    );
+  if (requiredSize) {
+    const { width: w, height: h } = requiredSize;
+    const expected = [0, 0, w, h];
+    if (width !== w || height !== h || !box || box.some((v, i) => v !== expected[i])) {
+      return fail(`size must be ${w}x${h} with viewBox="0 0 ${w} ${h}"`);
+    }
+  } else if (!box || box[2] !== width || box[3] !== height) {
+    return fail("the viewBox must be as wide and as high as width and height");
   }
 
   let pos = root.end;
@@ -140,6 +190,13 @@ export function validateSvg(
     }
     const tag = readTag(svg, pos);
     if (typeof tag === "string") return fail(tag);
+    if (tag.name === "text") {
+      const end = readText(svg, tag);
+      if (typeof end === "string") return fail(end);
+      strokes++;
+      pos = end;
+      continue;
+    }
     const allowed = Object.hasOwn(ELEMENTS, tag.name) ? ELEMENTS[tag.name] : undefined;
     if (!allowed) return fail(`element <${tag.name}> is not allowed`);
     if (!tag.selfClosing) return fail(`<${tag.name}> must be self-closing`);
@@ -153,17 +210,4 @@ export function validateSvg(
   }
   if (svg.slice(pos).trim() !== "") return fail("content after </svg>");
   return { ok: true, strokes };
-}
-
-export function svgSize(svg: string): { width: number; height: number } | undefined {
-  const root = readTag(svg, 0);
-  if (typeof root === "string" || root.name !== "svg") return undefined;
-  return paperSize(Number(root.attrs.get("width")), Number(root.attrs.get("height")));
-}
-
-function paperSize(width: number, height: number): { width: number; height: number } | undefined {
-  if ([width, height].every((n) => Number.isInteger(n) && n >= MIN_SIZE && n <= MAX_SIZE)) {
-    return { width, height };
-  }
-  return undefined;
 }

@@ -83,6 +83,7 @@ it("draws one stroke in the screen and Done makes a PNG and an SVG", async () =>
     ]);
     const svg = readFileSync(writtenIn(out, "svg", "Login-screen"), "utf8");
     expect(svg.match(/<path\b/g)).toHaveLength(1);
+    const [, svgWidth, svgHeight] = /<svg[^>]* width="(\d+)" height="(\d+)"/.exec(svg) ?? [];
 
     const png = readFileSync(writtenIn(out, "png", "Login-screen")).toString("base64");
     const dark = await page.evaluate(async (b64) => {
@@ -99,8 +100,9 @@ it("draws one stroke in the screen and Done makes a PNG and an SVG", async () =>
       for (let i = 0; i < data.length; i += 4) if ((data[i] as number) < 128) count++;
       return { count, width: img.width, height: img.height };
     }, png);
-    expect(dark.width).toBe(1280);
-    expect(dark.height).toBe(960);
+    expect([dark.width, dark.height]).toEqual([Number(svgWidth), Number(svgHeight)]);
+    expect(dark.width).toBeGreaterThan(box.width * 0.6);
+    expect(dark.width).toBeLessThan(box.width * 0.6 + 60);
     expect(dark.count).toBeGreaterThan(500);
   } finally {
     await browser.close();
@@ -146,7 +148,7 @@ it("rakugaki call runs rakugaki_snapshot in the page opened last, even when call
     expect(before.code).toBe(0);
     const blank = JSON.parse(before.stdout) as { png: string };
     expect(blank.png).toBe(writtenIn(out, "png", "drawing-snapshot"));
-    expect(decodePng(readFileSync(blank.png))).toMatchObject({ width: 1280, height: 960 });
+    expect(decodePng(readFileSync(blank.png))).toMatchObject({ width: 1, height: 1 });
     await statusIs(first, "The agent looked at the drawing");
 
     const box = (await canvas.boundingBox()) as { x: number; y: number; width: number };
@@ -157,6 +159,11 @@ it("rakugaki call runs rakugaki_snapshot in the page opened last, even when call
 
     const drawn = JSON.parse((await call("rakugaki_snapshot")).stdout) as { png: string };
     expect(darkPixels(drawn.png)).toBeGreaterThan(300);
+    const { width, height } = decodePng(readFileSync(drawn.png));
+    expect(width).toBeGreaterThan(300);
+    expect(width).toBeLessThan(360);
+    expect(height).toBeGreaterThan(200);
+    expect(height).toBeLessThan(260);
     expect(await first.locator("#elsewhere").isVisible()).toBe(false);
 
     const second = await browser.newPage({ viewport: { width: 1000, height: 900 } });

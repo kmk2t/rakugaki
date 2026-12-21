@@ -132,5 +132,18 @@ export const strokes = pixelsToCanvasFractions([
   circleAroundThirdCard,
 ]);
 
+export function sketchArea(canvas, bottom) {
+  const room = { x: canvas.x, y: canvas.y, width: canvas.width, height: bottom - canvas.y };
+  const scale = Math.min(room.width / CANVAS_WIDTH, room.height / CANVAS_HEIGHT) * 0.96;
+  const width = CANVAS_WIDTH * scale;
+  const height = CANVAS_HEIGHT * scale;
+  return {
+    x: room.x + (room.width - width) / 2,
+    y: room.y + (room.height - height) / 2,
+    width,
+    height,
+  };
+}
+
 export const MESSAGE = "Sketch the dashboard layout you have in mind";
 export const HOST_FROM_README_EXAMPLE = "192.168.0.12";

@@ -1,11 +1,12 @@
 import { MAX_IMAGE_PIXELS, MAX_IMAGE_SIDE } from "./image.ts";
-import { MAX_HEIGHT, MAX_WIDTH } from "./svg.ts";
+import { MAX_INFINITE_PNG_SIDE } from "./paper.ts";
 
 export const MAX_PNG_BYTES = 25 * 1024 * 1024;
 
 export type PngCheck = { ok: true; width: number; height: number } | { ok: false; reason: string };
 
 export interface ValidatePngOptions {
+  /** The size of a paper. Without it (an infinite canvas), each side is up to MAX_INFINITE_PNG_SIDE */
   expectedSize?: { width: number; height: number };
   maxBytes?: number;
 }
@@ -59,8 +60,8 @@ export function validatePng(bytes: Uint8Array, options: ValidatePngOptions = {})
     if (width !== ew || height !== eh) {
       return fail(`PNG size must be ${ew}x${eh}`);
     }
-  } else if (width > MAX_WIDTH || height > MAX_HEIGHT) {
-    return fail(`PNG size must be within ${MAX_WIDTH}x${MAX_HEIGHT}`);
+  } else if (width > MAX_INFINITE_PNG_SIDE || height > MAX_INFINITE_PNG_SIDE) {
+    return fail(`PNG size must be up to ${MAX_INFINITE_PNG_SIDE} on each side`);
   }
 
   let offset = 8;
