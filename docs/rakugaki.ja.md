@@ -138,10 +138,10 @@ Note: rakugaki listens on the local network, without encryption. Anyone on the s
 ```text
 png=<.png の絶対パス>
 svg=<.svg の絶対パス>      （--format svg か both のときだけ）
-strokes=<ストロークの数>
+strokes=<ストロークと文字の数>
 ```
 
-PNG は見る用です。SVG は 1 ストロークが 1 つの `<path>` で、座標・色・太さが読めます。何も描かずに **Done** を押したときも、終了コードは 0 で `strokes=0` です。
+PNG は見る用です。SVG は 1 ストロークが 1 つの `<path>` で、座標・色・太さが読めます。書いた文字は 1 つが 1 つの `<text>` で、1 行が 1 つの `<tspan>` です。何も描かずに **Done** を押したときも、終了コードは 0 で `strokes=0` です。
 
 **終了コード。**
 

@@ -51,6 +51,62 @@ const PATH_ATTRS: Record<string, Rule> = {
 
 const ELEMENTS: Record<string, Record<string, Rule>> = { rect: RECT_ATTRS, path: PATH_ATTRS };
 
+const TEXT_ATTRS: Record<string, Rule> = {
+  transform: (v) => MATRIX_RE.test(v),
+  fill: color,
+  "fill-opacity": num,
+  "font-family": oneOf("sans-serif", "serif", "monospace"),
+  "font-size": num,
+  "xml:space": oneOf("preserve"),
+};
+
+const TSPAN_ATTRS: Record<string, Rule> = { x: num, y: num };
+
+/** The words of a line: characters other than `<`, `>` and `&`, and references */
+const WORDS_RE = /(?:[^<>&]|&#[0-9]{1,7};|&#x[0-9a-fA-F]{1,6};|&(?:amp|lt|gt|quot|apos);)*/y;
+const CHAR_REF_RE = /&#(?:([0-9]+)|x([0-9a-fA-F]+));/g;
+
+const inXml = (code: number): boolean =>
+  code === 0x9 ||
+  code === 0xa ||
+  code === 0xd ||
+  (code >= 0x20 && code <= 0xd7ff) ||
+  (code >= 0xe000 && code <= 0xfffd) ||
+  (code >= 0x10000 && code <= 0x10ffff);
+
+function readWords(s: string, at: number): number | string {
+  WORDS_RE.lastIndex = at;
+  const words = WORDS_RE.exec(s)?.[0] ?? "";
+  const written = [...words.replace(CHAR_REF_RE, "")].map((c) => c.codePointAt(0) as number);
+  const referred = [...words.matchAll(CHAR_REF_RE)].map(([, dec, hex]) =>
+    dec !== undefined ? Number(dec) : Number.parseInt(hex as string, 16),
+  );
+  if (![...written, ...referred].every(inXml)) return `a character XML cannot hold at ${at}`;
+  return at + words.length;
+}
+
+/** `<text>` with only `<tspan x y>` lines in it; returns where it ends */
+function readText(s: string, text: Tag): number | string {
+  if (text.selfClosing) return "<text> must hold its lines";
+  const bad = checkAttrs(text, TEXT_ATTRS);
+  if (bad) return bad;
+  let pos = text.end;
+  for (;;) {
+    while (/\s/.test(s[pos] ?? "")) pos++;
+    if (s.startsWith("</text>", pos)) return pos + "</text>".length;
+    const line = readTag(s, pos);
+    if (typeof line === "string") return line;
+    if (line.name !== "tspan") return `element <${line.name}> is not allowed in <text>`;
+    if (line.selfClosing) return "<tspan> must hold its words";
+    const problem = checkAttrs(line, TSPAN_ATTRS);
+    if (problem) return problem;
+    const end = readWords(s, line.end);
+    if (typeof end === "string") return end;
+    if (!s.startsWith("</tspan>", end)) return `unexpected content in <tspan> at ${end}`;
+    pos = end + "</tspan>".length;
+  }
+}
+
 const ATTR_RE = /\s+([A-Za-z][A-Za-z0-9:-]*)="([^"<>&]*)"/y;
 const TAG_NAME_RE = /<([A-Za-z][A-Za-z0-9]*)/y;
 const CLOSE_RE = /\s*(\/?)>/y;
@@ -136,6 +192,13 @@ export function validateSvg(
     }
     const tag = readTag(svg, pos);
     if (typeof tag === "string") return fail(tag);
+    if (tag.name === "text") {
+      const end = readText(svg, tag);
+      if (typeof end === "string") return fail(end);
+      strokes++;
+      pos = end;
+      continue;
+    }
     const allowed = Object.hasOwn(ELEMENTS, tag.name) ? ELEMENTS[tag.name] : undefined;
     if (!allowed) return fail(`element <${tag.name}> is not allowed`);
     if (!tag.selfClosing) return fail(`<${tag.name}> must be self-closing`);

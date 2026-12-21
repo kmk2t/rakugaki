@@ -151,6 +151,31 @@ it("every tool of the app leaves a drawing that the CLI takes", () => {
   });
 });
 
+it("a text of the text tool, in lines, with & and <, turned and see-through, is one stroke the CLI takes", () => {
+  const { app, host } = mount();
+  pickTool(host, "text");
+  stroke(host, app, "mouse", [[200, 200]]);
+  const field = host.querySelector("textarea") as HTMLTextAreaElement;
+  expect(field.getAttribute("aria-label")).toBe("Text");
+  field.value = "Tom & Jerry\n<b>ログイン</b>";
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  field.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  expect(app.drawing.shapes).toHaveLength(1);
+  const id = app.drawing.shapes[0]?.id as string;
+  app.drawing.update([
+    {
+      id,
+      transform: [0.8, 0.6, -0.6, 0.8, 30, -20],
+      style: { fillStyle: "#c81e1e", globalAlpha: 0.5 },
+    },
+  ]);
+  const svg = app.drawing.toSVG();
+  expect(svg).toMatch(/<text transform="matrix\([^"]+\)" fill="[^"]+" fill-opacity="0\.5"/);
+  expect(svg.match(/<tspan\b/g)).toHaveLength(2);
+  expect(svg).toContain("Tom &#38; Jerry");
+  expect(validateSvg(svg, { width: 800, height: 600 })).toEqual({ ok: true, strokes: 1 });
+});
+
 it("draws with the first color and the thin width, in rakugaki's words", () => {
   const { app, host } = mount("ja");
   stroke(host, app, "mouse", [

@@ -6,7 +6,7 @@ import { join } from "node:path";
 import type { Browser, BrowserContext, Locator, Page } from "playwright";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { withFixedFont } from "../../testing/fixed-font.ts";
-import { decodePng } from "../../testing/images.ts";
+import { decodePng, makePng } from "../../testing/images.ts";
 import { openChromium } from "../../testing/launch-options.mjs";
 import { writtenIn } from "../../testing/written.ts";
 
@@ -884,6 +884,116 @@ async function draftFile(draft: unknown): Promise<string> {
   await writeFile(path, JSON.stringify(draft));
   return path;
 }
+
+describe("texts", () => {
+  const field = (page: Page) => page.getByRole("textbox", { name: "Text", exact: true });
+
+  it("writes two lines with the text tool, keeps the letters of the shortcuts in the text, and Done has the text", async () => {
+    const cli = await startCli();
+    cleanup.push(() => void cli.child.kill("SIGKILL"));
+    const s = await openScreen(browser, cli, { ...profiles.desktop, locale: "en-US" });
+    cleanup.push(() => s.context.close());
+    const { page } = s;
+    await s.press("Text", "radio");
+    const canvas = (await canvasOf(page).boundingBox()) as Box;
+    await page.mouse.click(canvas.x + 200, canvas.y + 200);
+    await field(page).waitFor();
+    await page.keyboard.type("Login & <p>");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("pt reset");
+    expect(await field(page).inputValue()).toBe("Login & <p>\npt reset");
+    expect(await page.getByRole("radio", { name: "Text", exact: true }).isChecked()).toBe(true);
+    await page.keyboard.press("Escape");
+    await field(page).waitFor({ state: "hidden" });
+    expect(await strokeCount(page)).toBe(1);
+
+    const state = (await agentCall(cli, "path2draw_read_drawing")).result as {
+      shapes: { text?: { value: string } }[];
+    };
+    expect(state.shapes.map((shape) => shape.text?.value)).toEqual(["Login & <p>\npt reset"]);
+
+    await s.press("Done");
+    await waitForStatus(page, "Sent");
+    expect(await cli.exit).toBe(0);
+    expect(cli.stdout()).toContain("strokes=1\n");
+    const svg = readFileSync(writtenIn(cli.out, "svg"), "utf8");
+    expect(svg.match(/<text\b/g)).toHaveLength(1);
+    expect(svg.match(/<tspan\b/g)).toHaveLength(2);
+    expect(svg).toContain("Login &#38; &#60;p&#62;");
+    expect(svg).toContain('font-size="20"');
+    const counts = await paint(page, writtenIn(cli.out, "png"));
+    expect(counts.black).toBeGreaterThan(100);
+  });
+
+  it.each(Object.entries(profiles))(
+    "edits a text with a double press of the edit tool on %s",
+    async (name, profile) => {
+      const cli = await startCli("--size", "1280x960");
+      cleanup.push(() => void cli.child.kill("SIGKILL"));
+      const s = await openScreen(browser, cli, { ...profile, locale: "en-US" });
+      cleanup.push(() => s.context.close());
+      const { page } = s;
+      await s.press("Text", "radio");
+      const box = await paperBox(page);
+      const at = { x: box.x + box.width * 0.3, y: box.y + box.height * 0.3 };
+      const tap = (x: number, y: number) =>
+        name === "mobile" ? page.touchscreen.tap(x, y) : page.mouse.click(x, y);
+      await tap(at.x, at.y);
+      await page.keyboard.type("Logn");
+      await page.keyboard.press("Escape");
+      await field(page).waitFor({ state: "hidden" });
+      await page.keyboard.press("a");
+      expect(
+        await page
+          .getByRole("radio", { name: "Edit", exact: true, includeHidden: true })
+          .isChecked(),
+      ).toBe(true);
+      if (name === "mobile") {
+        await tap(at.x, at.y);
+        await tap(at.x, at.y);
+      } else {
+        await page.mouse.dblclick(at.x, at.y);
+      }
+      await field(page).waitFor();
+      await page.keyboard.press("End");
+      await page.keyboard.press("ArrowLeft");
+      await page.keyboard.type("i");
+      await page.keyboard.press("Escape");
+      await field(page).waitFor({ state: "hidden" });
+      await s.press("Done");
+      await waitForStatus(page, "Sent");
+      expect(await cli.exit).toBe(0);
+      expect(readFileSync(writtenIn(cli.out, "svg"), "utf8")).toContain(">Login</tspan>");
+    },
+  );
+
+  it("writes on --background in a size that follows the scale of the picture, in red", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "rakugaki-text-image-"));
+    const image = join(dir, "image.png");
+    await writeFile(
+      image,
+      makePng(2560, 1920, () => [255, 255, 255, 255]),
+    );
+    const cli = await startCli("--background", image);
+    cleanup.push(() => void cli.child.kill("SIGKILL"));
+    const s = await openScreen(browser, cli, { ...profiles.desktop, locale: "en-US" });
+    cleanup.push(() => s.context.close());
+    const { page } = s;
+    await s.press("Text", "radio");
+    const canvas = (await canvasOf(page).boundingBox()) as Box;
+    await page.mouse.click(canvas.x + canvas.width / 3, canvas.y + canvas.height / 3);
+    await page.keyboard.type("Too small");
+    await page.keyboard.press("Escape");
+    await field(page).waitFor({ state: "hidden" });
+    await s.press("Done");
+    await waitForStatus(page, "Sent");
+    expect(await cli.exit).toBe(0);
+    const svg = readFileSync(writtenIn(cli.out, "svg"), "utf8");
+    expect(svg).toMatch(/<text\b[^>]* fill="#c81e1e"[^>]* font-size="40"/);
+    const counts = await paint(page, writtenIn(cli.out, "png"));
+    expect(counts.red).toBeGreaterThan(100);
+  });
+});
 
 describe("the agent edits the page", () => {
   it("--draft puts its shapes on the page, out of the reach of Undo, and Done counts them", async () => {

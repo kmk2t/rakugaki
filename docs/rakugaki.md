@@ -138,10 +138,10 @@ Standard output carries only `key=value` lines, and only when a drawing was rece
 ```text
 png=<absolute path to the .png>
 svg=<absolute path to the .svg>      (only with --format svg or both)
-strokes=<number of strokes>
+strokes=<number of strokes and texts>
 ```
 
-The PNG is for looking at. The SVG has one `<path>` per stroke, with coordinates, color and width. If the user presses **Done** on an empty page, the exit code is still 0 and `strokes=0`.
+The PNG is for looking at. The SVG has one `<path>` per stroke, with coordinates, color and width, and one `<text>` per text the user wrote, with its words, one `<tspan>` per line. If the user presses **Done** on an empty page, the exit code is still 0 and `strokes=0`.
 
 **Exit codes.**
 

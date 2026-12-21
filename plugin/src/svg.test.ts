@@ -74,6 +74,67 @@ it.each(rejected)("rejects %s", (_name, svg) => {
   expect(validateSvg(svg).ok).toBe(false);
 });
 
+describe("texts", () => {
+  const text = (lines: string, attrs = 'fill="#111111" font-family="sans-serif" font-size="20"') =>
+    `<text ${attrs} xml:space="preserve">${lines}</text>`;
+  const line = (words: string, y = 18.4) => `<tspan x="0" y="${y}">${words}</tspan>`;
+
+  it("accepts the texts path2draw's toSVG() makes, and counts them with the paths", () => {
+    const svg = wrap(
+      `<rect width="1280" height="960" fill="#fff"/>${goodPath}${text(
+        line("Tom &#38; Jerry") + line("&#60;b&#62; &#34;2&#34; &#39;lines&#39; ログイン", 42.4),
+        'transform="matrix(0.866025 0.5 -0.5 0.866025 40.5 -60)" fill="#c81e1e" fill-opacity="0.5" font-family="serif" font-size="27.5"',
+      )}${text(line(" spaced  out "), 'fill="#1d4ed8" font-family="monospace" font-size="20"')}`,
+    );
+    expect(validateSvg(svg)).toEqual({ ok: true, strokes: 3 });
+  });
+
+  it("accepts a text on an infinite canvas left of and above (0, 0), and references XML takes", () => {
+    const svg = wrap(
+      text(line("&amp;&lt;&gt;&quot;&apos;&#x1F600;&#9;")),
+      'width="120" height="52" viewBox="-200 -100.5 120 52"',
+    );
+    expect(validateSvg(svg)).toEqual({ ok: true, strokes: 1 });
+  });
+
+  it.each([
+    ["a script in it", text("<script>alert(1)</script>")],
+    ["a script in a line", text(line("<script>alert(1)</script>"))],
+    ["onload on it", text(line("a"), 'fill="#111" font-size="20" onload="x()"')],
+    ["onload on a line", text('<tspan x="0" y="1" onload="x()">a</tspan>')],
+    [
+      "an unknown font-family",
+      text(line("a"), 'fill="#111" font-family="Comic Sans" font-size="20"'),
+    ],
+    ["a font-family with url()", text(line("a"), 'font-family="url(http://x/)"')],
+    ["a fill url()", text(line("a"), 'fill="url(#a)" font-size="20"')],
+    ["a style attribute", text(line("a"), 'style="fill:red" font-size="20"')],
+    [
+      "another xml:space",
+      text(line("a"), 'xml:space="default"').replace(' xml:space="preserve"', ""),
+    ],
+    ["a raw <", text(line("a < b"))],
+    ["a raw >", text(line("a > b"))],
+    ["a raw &", text(line("Tom & Jerry"))],
+    ["an unknown entity", text(line("&nbsp;"))],
+    ["a reference XML cannot hold", text(line("&#0;"))],
+    ["a reference out of Unicode", text(line("&#x110000;"))],
+    ["a control character", text(line("a\u0001b"))],
+    ["words outside a line", text(`hello${line("a")}`)],
+    ["a line in a line", text(`<tspan x="0" y="1">${line("a")}</tspan>`)],
+    ["a self-closing text", '<text fill="#111" font-size="20"/>'],
+    ["a self-closing line", text('<tspan x="0" y="1"/>')],
+    ["a line with dx", text('<tspan x="0" y="1" dx="5">a</tspan>')],
+    ["a line outside a text", line("a")],
+    ["an unclosed text", `<text font-size="20">${line("a")}`],
+    ["CDATA", text(line("<![CDATA[x]]>"))],
+    ["a comment", text(`<!-- hi -->${line("a")}`)],
+    ["a textPath", text('<textPath href="#a">a</textPath>')],
+  ])("rejects %s", (_name, body) => {
+    expect(validateSvg(wrap(body)).ok).toBe(false);
+  });
+});
+
 describe("an infinite canvas (no size given)", () => {
   it("accepts what is drawn, from a place left of and above (0, 0)", () => {
     const svg = wrap(
