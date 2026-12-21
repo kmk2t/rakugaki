@@ -51,7 +51,7 @@ Use this when the user wants to point at things on a screen that already exists 
 
 Use this when you can lay out the shapes faster than the user can draw them (the boxes of a screen, the parts of a diagram), or when the user asks for a draft. You put the draft on the page; the user looks at it on their phone or this computer and tells you in this chat what to change ("move this button to the right"); you change it on the open page, and they see it at once. The user presses Done when it looks right.
 
-1. **Write the draft** to a JSON file outside the repository (a temporary folder): the input of the tool `path2draw_edit_shapes`.
+1. **Write the draft** to a JSON file in a new temporary folder (`mktemp -d`), outside the repository, so that no old draft is read in its place: the input of the tool `path2draw_edit_shapes`.
 
    ```json
    {"add": [
@@ -61,10 +61,10 @@ Use this when you can lay out the shapes faster than the user can draw them (the
    ]}
    ```
 
-   - The paper is 1280 wide and 960 high (the `--size` when you pass one), with x to the right and y down from the top-left corner.
+   - The page is an infinite canvas (a paper of that size when you pass `--size`), with x to the right and y down. The top-left corner of the first view is (0, 0): place the shapes within about 1280 wide and 960 high from there. The page opens showing all of the draft.
    - Each shape has exactly one of `rect` (`x`, `y`, `width`, `height`, `radius`), `ellipse` (`cx`, `cy`, `rx`, `ry`), `line` (`x1`, `y1`, `x2`, `y2`), `polyline` (`points` as `[[x, y], ...]`, `closed`) or `path` (SVG path data).
-   - Give each shape an `id` that says what it is (`login-button`): there is no text on the page, so the ids are how you and the user name the parts. Tell the user what each box is in your reply.
-   - Draw in the page's colors, so that the user can match them: leave `style` out (the user's pen: black and thin, red on a `--background` picture), or set `strokeStyle` (and `fillStyle` for a filled shape) to black `#111111`, red `#c81e1e`, blue `#1d4ed8` or green `#15803d`. Set `lineWidth` only on the plain paper (no `--size`, no `--background`): 5 is thin and 14 thick. Elsewhere leave it out, and the shape gets the page's thin pen.
+   - Give each shape an `id` that says what it is (`login-button`). A draft cannot put text on the page, so the ids are how you and the user name the parts: tell the user what each box is in your reply. The user can write words on the page with the text tool, and `path2draw_read_drawing` gives them as the `text` of the shape.
+   - Draw in the page's colors, so that the user can match them: leave `style` out (the user's pen: black and thin, red on a `--background` picture), or set `strokeStyle` (and `fillStyle` for a filled shape) to black `#111111`, red `#c81e1e`, blue `#1d4ed8` or green `#15803d`. Set `lineWidth` only on the infinite canvas (no `--size`, no `--background`): 5 is thin and 14 thick. Elsewhere leave it out, and the shape gets the page's thin pen.
    - One file or call takes up to 100 items in each of `add`, `change` and `remove`, and up to 1000 points in a `polyline`.
 2. **Run `rakugaki` with `--draft`, `--timeout 1800` and `--title`** in the background, as in step 2 of the steps above, and give the URL as in step 3. Say in one or two sentences: the draft is on the page; tell me here what to change, and press Done when it looks right.
 
@@ -73,7 +73,7 @@ Use this when you can lay out the shapes faster than the user can draw them (the
    ```
 
 3. **For each change the user asks for**, run these with the `url=` value, each in the background as well (a call waits while the page is asleep on a phone), and read each output when it finishes:
-   1. `rakugaki call <url> path2draw_read_drawing` gives every shape with its `id` and `bounds`, and `selectedIds`. When the user says "this" or "that", they mean the shapes in `selectedIds`; if none are selected and the words do not name a shape, ask which one. Read it every time: the user moves and draws too, and a page opened again on another screen starts from the draft, without the changes made on the first one.
+   1. `rakugaki call <url> path2draw_read_drawing` gives every shape with its `id` and `bounds` (and the `text` of a text the user wrote), and `selectedIds`. On the infinite canvas it also gives `"infinite": true` and the part the user sees now as `x`, `y`, `width` and `height`: add new shapes there. When the user says "this" or "that", they mean the shapes in `selectedIds`; if none are selected and the words do not name a shape, ask which one. Read it every time: the user moves and draws too, and a page opened again on another screen starts from the draft, without the changes made on the first one.
       - If the first read has no shapes, the page could not place the draft: send the file with `rakugaki call <url> path2draw_edit_shapes - < <file>`, fix the item its `error` names, and send it again.
    2. `rakugaki call <url> path2draw_edit_shapes '<json>'` makes the change: `{"change": [{"id": "login-button", "moveBy": {"dx": 200, "dy": 0}}]}` moves a shape, a `rect` (or another form) in a `change` item draws it again, `style` repaints it, and `add` and `remove` (a list of ids) add and take away shapes, all in one call. A shape that has been moved keeps its move when it is drawn again: pass `"transform": [1, 0, 0, 1, 0, 0]` in the same item to draw it at the place the form says. A result with `error` changed nothing: fix the item it names (`change[0].moveBy`) and call again.
    3. `rakugaki call <url> rakugaki_snapshot` gives `{"png": "<path>"}`. Read that PNG with the Read tool and check that the drawing shows what the user asked for. Then say in one sentence what you changed.

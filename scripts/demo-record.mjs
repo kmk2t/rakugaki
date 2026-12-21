@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium, devices } from "playwright";
 import { launchOptions } from "../plugin/testing/launch-options.mjs";
-import { HOST_FROM_README_EXAMPLE, MESSAGE, strokes } from "./demo-sketch.mjs";
+import { HOST_FROM_README_EXAMPLE, MESSAGE, sketchArea, strokes } from "./demo-sketch.mjs";
 
 const root = join(import.meta.dirname, "..");
 const media = join(root, "media");
@@ -16,6 +16,12 @@ const FPS = 12.5;
 // The command writes to the folder it runs in; the picture shows that folder as this, without a user name
 const SHOWN_FOLDER = "~/project";
 const COLOR_NAMES = { "#111111": "Black", "#c81e1e": "Red", "#1d4ed8": "Blue", "#15803d": "Green" };
+
+async function areaOn(page) {
+  const canvas = await page.getByLabel("Drawing", { exact: true }).boundingBox();
+  const zoom = await page.locator(".p2d-zoom").boundingBox();
+  return sketchArea(canvas, zoom ? zoom.y - 8 : canvas.y + canvas.height);
+}
 
 function startCli(args, env = {}, cwd = undefined) {
   const child = spawn(process.execPath, [rakugaki, ...args], {
@@ -185,7 +191,7 @@ async function hero(browser) {
   await caption("2", "You draw it, on your phone or your computer");
   await frame(seconds(1.1));
 
-  const box = await draw.getByLabel("Drawing", { exact: true }).boundingBox();
+  const box = await areaOn(draw);
   const click = async (target, hold) => {
     const b = await target.boundingBox();
     cursor = [b.x + b.width / 2, b.y + b.height / 2];
@@ -304,7 +310,7 @@ async function phone(browser) {
   const mobile = await context.newPage();
   await mobile.goto(lanUrl);
   await mobile.getByLabel("Drawing", { exact: true }).waitFor();
-  const box = await mobile.getByLabel("Drawing", { exact: true }).boundingBox();
+  const box = await areaOn(mobile);
   const cdp = await context.newCDPSession(mobile);
   const touch = (type, p) =>
     cdp.send("Input.dispatchTouchEvent", {

@@ -157,6 +157,45 @@ function exportBox(drawing: DrawingApp["drawing"]): {
   return { x, y, width, height };
 }
 
+/** What the button of path2draw that fits everything drawn does, which path2draw does not export: all of it in the middle of the canvas */
+// The canvas takes its size from the layout a frame after it is mounted; a page in the background draws no frames
+function afterLayout(): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, 500);
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        clearTimeout(timer);
+        resolve();
+      }),
+    );
+  });
+}
+
+function fitAll(drawing: DrawingApp["drawing"]): void {
+  const room = host.querySelector(".p2d-app-canvas")?.getBoundingClientRect();
+  const box = exportBox(drawing);
+  const empty = box.x === 0 && box.y === 0 && box.width === 1 && box.height === 1;
+  if (!room || !(room.width > 0 && room.height > 0) || empty) {
+    drawing.changeCanvas({ reset: true });
+    return;
+  }
+  const corners = () => ({
+    from: drawing.pointOf({ clientX: room.left, clientY: room.top }),
+    to: drawing.pointOf({ clientX: room.right, clientY: room.bottom }),
+  });
+  const before = corners();
+  const across = (before.to.x - before.from.x) * drawing.view.zoom;
+  const down = (before.to.y - before.from.y) * drawing.view.zoom;
+  drawing.changeCanvas({ zoom: Math.min(across / box.width, down / box.height) });
+  const { from, to } = corners();
+  drawing.changeCanvas({
+    scrollBy: {
+      x: ((box.x + box.width / 2 - (from.x + to.x) / 2) * room.width) / (to.x - from.x),
+      y: ((box.y + box.height / 2 - (from.y + to.y) / 2) * room.height) / (to.y - from.y),
+    },
+  });
+}
+
 async function renderPng(drawing: DrawingApp["drawing"], background?: ImageBitmap): Promise<Blob> {
   if (!Number.isFinite(drawing.width)) {
     const { width, height } = exportBox(drawing);
@@ -350,6 +389,10 @@ async function start(): Promise<void> {
     await placeDraft(config.draft, () => {
       if (app) mount(app.drawing.toJSON());
     });
+    if (!paper) {
+      await afterLayout();
+      if (app) fitAll(app.drawing);
+    }
   }
   const snapshot: AgentTool = {
     name: "rakugaki_snapshot",

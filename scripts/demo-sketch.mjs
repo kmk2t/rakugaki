@@ -132,5 +132,22 @@ export const strokes = pixelsToCanvasFractions([
   circleAroundThirdCard,
 ]);
 
+/**
+ * Where on the screen the sketch goes: the canvas has no edges, so a 4:3 box as large as fits in the
+ * middle of the canvas, above `bottom` (the zoom buttons over the canvas take the presses below it).
+ */
+export function sketchArea(canvas, bottom) {
+  const room = { x: canvas.x, y: canvas.y, width: canvas.width, height: bottom - canvas.y };
+  const scale = Math.min(room.width / CANVAS_WIDTH, room.height / CANVAS_HEIGHT) * 0.96;
+  const width = CANVAS_WIDTH * scale;
+  const height = CANVAS_HEIGHT * scale;
+  return {
+    x: room.x + (room.width - width) / 2,
+    y: room.y + (room.height - height) / 2,
+    width,
+    height,
+  };
+}
+
 export const MESSAGE = "Sketch the dashboard layout you have in mind";
 export const HOST_FROM_README_EXAMPLE = "192.168.0.12";

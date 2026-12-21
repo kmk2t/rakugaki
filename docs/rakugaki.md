@@ -33,6 +33,9 @@ If you add `--open`, the page that opens on the computer shows the `url=` as tex
 
 The page is reachable from your network while it is open, so read [Safety](#safety) first, and do not use it on a shared or public Wi-Fi.
 
+- **The page has no edges.** Without `--size` or `--background`, you draw on an infinite canvas: move it with two fingers or the mouse wheel, zoom with the buttons or a pinch, and the button at the end of the zoom buttons brings everything drawn into view. `png=` is what is drawn with a margin of 16 around it, made smaller to fit when a side is over 4000 px; an empty drawing is 1×1. To draw on a paper of a fixed size, pass `--size`.
+- **Text.** The text tool writes words where you press: Enter starts a new line, Escape or a press elsewhere ends it. Double-press a text with the edit tool to change its words.
+
 ## Mark up a screenshot
 
 Pass a picture with `--background`, and the page shows it under the pen: mark what you want changed (in red at first) and press **Done**. The agent gets the picture with your marks on it. Use it for feedback on a screen the agent built.
@@ -51,7 +54,7 @@ rakugaki --open --background shot.png --format both --title "Mark up what you wa
 
 ## Start from a draft
 
-Pass `--draft` a JSON file of shapes, and the page opens with them on the paper: a draft that the agent laid out, for the person to move, change, draw over and send with **Done**. While the page is open, the agent changes the drawing with [`rakugaki call`](#rakugaki-call) as the person asks in the chat, and the change shows on the page at once.
+Pass `--draft` a JSON file of shapes, and the page opens with them on it, with all of them in view: a draft that the agent laid out, for the person to move, change, draw over and send with **Done**. While the page is open, the agent changes the drawing with [`rakugaki call`](#rakugaki-call) as the person asks in the chat, and the change shows on the page at once.
 
 ```sh
 rakugaki --draft draft.json --timeout 1800 --title "Draft of the login screen"
@@ -70,9 +73,9 @@ rakugaki --draft draft.json --timeout 1800 --title "Draft of the login screen"
 }
 ```
 
-- **The file is the input of `path2draw_edit_shapes`.** A shape is a `rect`, an `ellipse`, a `line`, a `polyline` or SVG path data, in the units of the paper (1280×960 unless `--size` says otherwise; x to the right and y down from the top-left corner). An `id` names a shape for later calls. Without a `style`, a shape is drawn with the pen the person starts with (black and thin; red on a `--background` picture; the thin line is wider on a larger paper), and a `style` without a `lineWidth` gets the width of that pen. Up to 100 items in each of `add`, `change` and `remove`, and up to 1000 points in a `polyline`.
+- **The file is the input of `path2draw_edit_shapes`.** A shape is a `rect`, an `ellipse`, a `line`, a `polyline` or SVG path data, in drawing units (x to the right and y down; on the infinite canvas, from the top-left corner of the first view, and about 1280×960 fits a computer screen; with `--size`, from the top-left corner of the paper). An `id` names a shape for later calls. A draft has no text: the ids name the parts. Without a `style`, a shape is drawn with the pen the person starts with (black and thin; red on a `--background` picture; the thin line is wider on a larger paper), and a `style` without a `lineWidth` gets the width of that pen. Up to 100 items in each of `add`, `change` and `remove`, and up to 1000 points in a `polyline`.
 - **It is checked twice.** When the command starts, it checks that the file can be read, is a JSON object and is at most 5 MB (exit code 2 otherwise, with one line on standard error). When the page opens, it checks the shapes as the tool does: if one is wrong, it places none of them and says why at the top of the page, and the person can still draw.
-- **Undo does not remove the draft.** The history starts with the draft on the paper; **Undo** takes back only what the person and the agent did after it.
+- **Undo does not remove the draft.** The history starts with the draft on the page; **Undo** takes back only what the person and the agent did after it.
 - **Each page places it.** A page opened later (on the phone after this computer) starts from the draft too, not from what was drawn on the other page.
 - **With `--background`**, the draft is drawn on the picture, in its pixels.
 - **Give it time.** The command still stops after `--timeout` (600 seconds by default). For a talk in the chat, pass a longer one, such as `--timeout 1800` (30 minutes).
@@ -167,15 +170,15 @@ rakugaki call <url> --list
 
 While the page is open, the agent that started rakugaki (or any command on this computer) can run a tool in it, with the `url=` that rakugaki printed. The result is printed to standard output as one line of JSON. `<json>` is the input of the tool (default `{}`); `-` reads it from standard input. `--list` prints the tools of the page as `{"tools": [{"name", "description", "inputSchema", ...}]}`.
 
-| Tool                               | Input                           | Result                                                                                                                                                                              |
-| ---------------------------------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `path2draw_read_drawing`           | `{}`, or `{"ids": [...]}`       | The size of the paper, each shape with its `id`, `bounds` and `style`, `selectedIds` (the shapes the person has selected), and whether there is something to undo or redo.          |
-| `path2draw_edit_shapes`            | `{"add", "change", "remove"}`   | Adds, changes (`moveBy`, a new form, `style`, …) and removes shapes in one call, and gives the ids and the new state. A wrong item gives `{"error", "issues"}` and nothing changes. |
-| `path2draw_undo`, `path2draw_redo` | `{"steps": n}` (default 1)      | Goes back or forward in the history, which the person's strokes share, and gives the new state.                                                                                     |
-| `path2draw_export`                 | `{"format": "svg"}` or `"json"` | The drawing as SVG text, or as the saved drawing of path2draw.                                                                                                                      |
-| `rakugaki_snapshot`                | `{}`                            | `{"png": "<absolute path>"}`: the drawing now, as the PNG that **Done** would give, written as `<yyyyMMdd-HHmmss>-<title>-snapshot.png` in the `-o` folder.                         |
+| Tool                               | Input                           | Result                                                                                                                                                                                |
+| ---------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `path2draw_read_drawing`           | `{}`, or `{"ids": [...]}`       | The size of the paper (on the infinite canvas, `infinite: true` and the part in view), each shape with its `id`, `bounds`, `style` and `text`, `selectedIds`, and what can be undone. |
+| `path2draw_edit_shapes`            | `{"add", "change", "remove"}`   | Adds, changes (`moveBy`, a new form, `style`, …) and removes shapes in one call, and gives the ids and the new state. A wrong item gives `{"error", "issues"}` and nothing changes.   |
+| `path2draw_undo`, `path2draw_redo` | `{"steps": n}` (default 1)      | Goes back or forward in the history, which the person's strokes share, and gives the new state.                                                                                       |
+| `path2draw_export`                 | `{"format": "svg"}` or `"json"` | The drawing as SVG text, or as the saved drawing of path2draw.                                                                                                                        |
+| `rakugaki_snapshot`                | `{}`                            | `{"png": "<absolute path>"}`: the drawing now, as the PNG that **Done** would give, written as `<yyyyMMdd-HHmmss>-<title>-snapshot.png` in the `-o` folder.                           |
 
-The `path2draw_` tools are the ones of [path2draw](https://www.npmjs.com/package/path2draw) (`path2draw/agent`): `--list` prints their descriptions and input schemas, and places and sizes are in the units of the paper. After a change, the page says that the agent changed the drawing; after a read or a snapshot, that the agent looked at it.
+The `path2draw_` tools are the ones of [path2draw](https://www.npmjs.com/package/path2draw) (`path2draw/agent`): `--list` prints their descriptions and input schemas, and places and sizes are in drawing units. After a change, the page says that the agent changed the drawing; after a read or a snapshot, that the agent looked at it.
 
 - **The page opened last runs it.** If the page is open on a phone and on this computer, the one opened last gets the calls, and the other says so. When the page opened last is closed, the other one gets them again within a minute. A call made before any page is open waits until one is, and a call is dropped when `rakugaki call` is stopped before a page runs it.
 - **It waits.** A call returns when the page has run it, one call at a time, in order. It has no timeout of its own; it ends when the drawing session ends.
@@ -198,7 +201,7 @@ rakugaki starts a small web server for as long as the page is open. What it does
 - **It accepts a single drawing.** After the first **Done** or **Cancel**, the command saves the files, closes the server and exits. Later requests get `409`, and then nothing is listening.
 - **It stops by itself.** After the timeout (600 seconds by default) the command exits with code 124, and the page says that time is up.
 - **It makes no external connections.** The page loads nothing from the internet (its content security policy only allows talking to itself), there is no telemetry, and the command makes no network calls other than serving the page.
-- **The drawing is treated as untrusted input.** The page sends the SVG text and a canvas-rendered PNG. The command accepts the SVG only if it has nothing but `svg`, `rect` and `path` elements with a short list of allowed attributes, and accepts the PNG only after checking its PNG signature, byte size limit, chunk structure (`IHDR`, `IDAT`, `IEND`), and `IHDR` dimensions against the expected drawing size.
+- **The drawing is treated as untrusted input.** The page sends the SVG text and a canvas-rendered PNG. The command accepts the SVG only if it has nothing but `svg`, `rect`, `path`, `text` and `tspan` elements with a short list of allowed attributes (and, in a `tspan`, escaped words), and accepts the PNG only after checking its PNG signature, byte size limit, chunk structure (`IHDR`, `IDAT`, `IEND`), and `IHDR` dimensions against the size of the paper (on the infinite canvas, up to 4000 px a side).
 - **`--background` goes over the network, too.** The picture is served at the same URL, with the same token, so anyone on the same network who knows the URL can see it until the drawing is sent, and it is not encrypted. The command says so when it starts. Do not mark up a private screen on a shared or public Wi-Fi.
 - **The drawing stays on disk, where you ran it.** The files are written to the current folder (or to `-o`), are never written over an existing file, and are not deleted afterwards. Delete them when you no longer need them.
 - **In a git repository, the files land in your working tree.** They show up as untracked files, and `git add -A` would commit them. Add `/[0-9]*-*.png` and `/[0-9]*-*.svg` (or a folder you pass to `-o`, such as `sketches/`) to `.gitignore`, or pass `-o` a folder outside the repository.

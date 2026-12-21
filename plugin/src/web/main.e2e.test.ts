@@ -1024,6 +1024,37 @@ describe("the agent edits the page", () => {
     expect(svg).toContain('stroke="#1d4ed8" stroke-width="14"');
   });
 
+  it.each(Object.entries(profiles))(
+    "shows the whole of a draft 1240 wide on %s",
+    async (name, profile) => {
+      const wide = {
+        add: [
+          { id: "header", rect: { x: 0, y: 0, width: 1240, height: 120 } },
+          { id: "button", rect: { x: 0, y: 800, width: 400, height: 100 } },
+          { id: "footer", line: { x1: 0, y1: 1000, x2: 1240, y2: 1000 } },
+        ],
+      };
+      const cli = await startCli("--draft", await draftFile(wide));
+      cleanup.push(() => void cli.child.kill("SIGKILL"));
+      const s = await openScreen(browser, cli, { ...profile, locale: "en-US" }, 3);
+      cleanup.push(() => s.context.close());
+      const state = (await readDrawing(cli)) as DrawingState & {
+        infinite?: boolean;
+        x: number;
+        y: number;
+      };
+      expect(state.infinite).toBe(true);
+      expect(state.width).toBeLessThan(1240 * 1.5);
+      for (const { id, bounds } of state.shapes) {
+        expect(bounds.x, id).toBeGreaterThanOrEqual(state.x);
+        expect(bounds.y, id).toBeGreaterThanOrEqual(state.y);
+        expect(bounds.x + bounds.width, id).toBeLessThanOrEqual(state.x + state.width);
+        expect(bounds.y + bounds.height, id).toBeLessThanOrEqual(state.y + state.height);
+      }
+      await shot(s.page, `${name}-draft-wide-en`);
+    },
+  );
+
   it("tells on the page why a draft could not be placed, and the page still works", async () => {
     const broken = { add: [{ rect: { x: 0, y: 0, width: -5, height: 10 } }] };
     const cli = await startCli("--draft", await draftFile(broken));
