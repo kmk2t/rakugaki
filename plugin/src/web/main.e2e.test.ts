@@ -12,6 +12,7 @@ import { writtenIn } from "../../testing/written.ts";
 
 const root = new URL("../..", import.meta.url).pathname;
 const shots = process.env.RAKUGAKI_SHOTS;
+const PAST_THE_SEND_LIMIT = 6 * 1024 * 1024;
 
 interface Cli {
   url: string;
@@ -648,6 +649,59 @@ describe("other screen behaviour", () => {
     await closed;
     expect(await cli.exit).toBe(0);
   });
+
+  it.each([
+    ["en-US", "The drawing is too large to send. Remove some strokes, then press Done again."],
+    ["ja-JP", "絵が大きすぎて送れません。線を減らしてから、もう一度 Done を押してください"],
+  ])("tells that the drawing is too large when the CLI answers 413 (%s)", async (locale, words) => {
+    const cli = await startCli();
+    cleanup.push(() => void cli.child.kill("SIGKILL"));
+    const s = await openScreen(browser, cli, { ...profiles.mobile, locale });
+    cleanup.push(() => s.context.close());
+    const { page } = s;
+    await s.stroke([
+      [0.2, 0.3],
+      [0.5, 0.5],
+    ]);
+    await page.route("**/done?*", (route) =>
+      route.continue({ postData: route.request().postData() + " ".repeat(PAST_THE_SEND_LIMIT) }),
+    );
+    await s.press("Done");
+    await waitForStatus(page, words);
+    expect(await page.locator("#status").textContent()).toBe(words);
+    await shot(page, `mobile-too-large-${locale}`);
+    const note = (await page.locator("#status").boundingBox()) as Box;
+    for (const name of locale === "ja-JP" ? ["取り消し", "全消し"] : ["Undo", "Clear"]) {
+      const button = (await page.getByRole("button", { name, exact: true }).boundingBox()) as Box;
+      expect(note.y, name).toBeGreaterThanOrEqual(button.y + button.height);
+    }
+    expect(await page.getByRole("button", { name: "Done" }).isDisabled()).toBe(false);
+  });
+
+  it.each([400, 403, 500, "no answer"] as const)(
+    "asks to press Done again when sending fails with %s, also after a 413",
+    async (failure) => {
+      const cli = await startCli();
+      cleanup.push(() => void cli.child.kill("SIGKILL"));
+      const s = await openScreen(browser, cli, { ...profiles.desktop, locale: "en-US" });
+      cleanup.push(() => s.context.close());
+      const { page } = s;
+      await s.stroke([
+        [0.2, 0.3],
+        [0.5, 0.5],
+      ]);
+      let status: number | "no answer" = 413;
+      await page.route("**/done?*", (route) =>
+        status === "no answer" ? route.abort() : route.fulfill({ status }),
+      );
+      await s.press("Done");
+      await waitForStatus(page, "The drawing is too large");
+      status = failure;
+      await s.press("Done");
+      await waitForStatus(page, "Could not send");
+      expect(await page.locator("#status").textContent()).toBe("Could not send. Press Done again.");
+    },
+  );
 
   it("Done with no strokes asks first", async () => {
     const cli = await startCli();
