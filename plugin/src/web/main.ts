@@ -66,7 +66,10 @@ function syncUi(): void {
   const noted = message === agentNote;
   status.toggleAttribute("data-quiet", noted && agentNoteStyle === "quiet");
   status.toggleAttribute("data-alert", noted && agentNoteStyle === "alert");
-  status.toggleAttribute("data-clear-of-tools", message === text.tooLarge);
+  status.toggleAttribute(
+    "data-clear-of-tools",
+    message === text.tooLarge || message === text.tooLargeImage,
+  );
 }
 
 const AGENT_NOTE_MS = 4_000;
@@ -250,7 +253,8 @@ async function send(): Promise<void> {
     await post("/done", { svg, png });
     setState("sent");
   } catch (e) {
-    failure = e instanceof Error && e.message === "413" ? text.tooLarge : text.failed;
+    const tooLarge = backgroundImage ? text.tooLargeImage : text.tooLarge;
+    failure = e instanceof Error && e.message === "413" ? tooLarge : text.failed;
     setState("failed");
   }
 }

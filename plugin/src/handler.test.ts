@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { pngHeader } from "../testing/images.ts";
 import { createHandler, type HandlerOptions, newToken, type Req, tokenMatches } from "./handler.ts";
 import { MAX_BODY_BYTES } from "./options.ts";
+import { MAX_PNG_BYTES } from "./png.ts";
 
 const TOKEN = "tok_123";
 const HOST = "127.0.0.1:5000";
@@ -310,6 +311,17 @@ describe("--background", () => {
     });
     return { handler, accepted };
   }
+
+  it("413 when only the PNG is over the limit, without consuming the single chance", async () => {
+    const { handler, accepted } = withImage();
+    const svg = svgOf(1440, 900);
+    const header = pngHeader(1440, 900);
+    const big = Buffer.concat([header, Buffer.alloc(MAX_PNG_BYTES)]).toString("base64");
+    expect((await handler.handle(post({}, { svg, png: big }))).status).toBe(413);
+    expect(accepted).toHaveLength(0);
+    const png = header.toString("base64");
+    expect((await handler.handle(post({}, { svg, png }))).status).toBe(200);
+  });
 
   it("serves the bytes of the image with the token", async () => {
     for (const type of ["image/png", "image/jpeg"] as const) {

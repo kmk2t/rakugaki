@@ -285,6 +285,22 @@ it("takes a JPEG", async () => {
   }
 });
 
+it("on a picture, a 413 says that the picture is too large, not to remove strokes", async () => {
+  const run = await startCli(await writeImage("big.png", makePng(400, 300, pattern)));
+  try {
+    const { page } = await open(run);
+    await page.route("**/done?*", (route) => route.fulfill({ status: 413 }));
+    await page.getByRole("button", { name: "Done" }).click();
+    await page.getByRole("button", { name: "Send" }).click();
+    await page.waitForFunction(() => document.body.dataset.state === "failed");
+    expect(await page.locator("#status").textContent()).toBe(
+      "The picture is too large to send. Press Cancel and ask the agent to start again with a smaller one.",
+    );
+  } finally {
+    run.kill();
+  }
+});
+
 it("a transparent part of a PNG is white in drawing.png", async () => {
   const source = makePng(400, 300, (x, y) => (x < 200 ? [0, 0, 255, 0] : pattern(x, y)));
   const run = await startCli(await writeImage("clear.png", source));
