@@ -6,6 +6,8 @@ The package is 0.x, so the options and the output of the command may change in a
 
 ## [Unreleased]
 
+## [0.0.5] - 2026-12-23
+
 - When a drawing is too large to send, the drawing page now says so and asks you to remove some strokes, instead of only asking you to press Done again.
 - On a `--background` picture, a marked-up PNG over the size limit is now reported as too large (the page showed only that sending failed).
 - Clearer wording on the drawing page (mostly Japanese) and in the Japanese README and manual.
