@@ -390,8 +390,8 @@ describe("an infinite canvas, without --size", () => {
       ).toBe(true);
       const hint =
         name === "mobile"
-          ? "Draw with your finger or pen. Move with two fingers."
-          : "Draw with your mouse or pen. Move with the wheel.";
+          ? "Draw with your finger or pen. Pan with two fingers."
+          : "Draw with your mouse or pen. Pan with the wheel.";
       expect(await page.getByText(hint, { exact: true }).isVisible()).toBe(true);
 
       const canvas = (await canvasOf(page).boundingBox()) as Box;
@@ -652,7 +652,7 @@ describe("other screen behaviour", () => {
 
   it.each([
     ["en-US", "The drawing is too large to send. Remove some strokes, then press Done again."],
-    ["ja-JP", "絵が大きすぎて送れません。線を減らしてから、もう一度 Done を押してください"],
+    ["ja-JP", "絵が大きすぎて送信できません。線を減らして、もう一度 Done を押してください"],
   ])("tells that the drawing is too large when the CLI answers 413 (%s)", async (locale, words) => {
     const cli = await startCli();
     cleanup.push(() => void cli.child.kill("SIGKILL"));
@@ -853,8 +853,8 @@ describe("other screen behaviour", () => {
   });
 
   it.each([
-    ["ja-JP", "ja", "取り消し", "全消し", "マウスかペンで描く。ホイールで動かす"],
-    ["en-US", "en", "Undo", "Clear", "Draw with your mouse or pen. Move with the wheel."],
+    ["ja-JP", "ja", "取り消し", "全消し", "マウスかペンで描き、ホイールで移動"],
+    ["en-US", "en", "Undo", "Clear", "Draw with your mouse or pen. Pan with the wheel."],
   ])("texts follow the language %s", async (locale, lang, undo, clear, hint) => {
     const cli = await startCli();
     cleanup.push(() => void cli.child.kill("SIGKILL"));
@@ -873,10 +873,10 @@ describe("other screen behaviour", () => {
         [0.5, 0.5],
       ]);
       await s.press("Done");
-      await waitForStatus(page, "送りました");
+      await waitForStatus(page, "送信しました");
       await shot(page, "desktop-sent-ja");
       expect((await page.locator("#status").textContent())?.trim()).toBe(
-        "送りました。閉じてよいです",
+        "送信しました。ページを閉じて大丈夫です",
       );
       expect(await cli.exit).toBe(0);
     }

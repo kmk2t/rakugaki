@@ -255,6 +255,7 @@ export function createHandler(options: HandlerOptions): Handler {
         if (typeof png !== "string") return text(400, "png must be a base64 string");
         pngBytes = decodeBase64Png(png);
         if (!pngBytes) return text(400, "invalid base64 png");
+        if (pngBytes.length > maxPngBytes) return text(413, "PNG is too large");
         const checkedPng = validatePng(pngBytes, {
           expectedSize: fixedSize,
           maxBytes: maxPngBytes,

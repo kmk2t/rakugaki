@@ -176,7 +176,7 @@ it("rakugaki call runs rakugaki_snapshot in the page opened last, even when call
     });
     const fromSecond = JSON.parse((await call("rakugaki_snapshot")).stdout) as { png: string };
     expect(darkPixels(fromSecond.png)).toBe(0);
-    await statusIs(first, "The agent edits the page opened on the other screen");
+    await statusIs(first, "The agent is editing the page open on your other screen");
     expect(await first.locator("#elsewhere").isVisible()).toBe(true);
     expect(await first.locator("#status").getAttribute("data-quiet")).toBe("");
 
