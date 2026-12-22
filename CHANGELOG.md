@@ -6,6 +6,8 @@ The package is 0.x, so the options and the output of the command may change in a
 
 ## [Unreleased]
 
+- When a drawing is too large to send, the drawing page now says so and asks you to remove some strokes, instead of only asking you to press Done again.
+
 ## [0.0.4] - 2026-12-21
 
 - **Breaking:** without `--size` (and without `--background`), the drawing page is now an infinite canvas instead of a 1280×960 paper. It has no edges: two fingers or the mouse wheel move it, the zoom goes down to 10%, a grid of dots shows where you are, and a button at the end of the zoom buttons brings everything drawn into view. The buttons that swapped the sides of the paper and typed another size are gone; pass `--size` to draw on a paper (`--size 1280x960` is the paper that was the default).

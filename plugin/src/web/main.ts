@@ -36,6 +36,7 @@ const api = (path: string): string => `${path}?t=${encodeURIComponent(token)}`;
 
 type State = "idle" | "sending" | "failed" | "sent" | "cancelled" | "expired";
 let state: State = "idle";
+let failure = text.failed;
 let app: DrawingApp | undefined;
 let drawingTools: DrawingTools | undefined;
 let backgroundImage: ImageBitmap | undefined;
@@ -53,7 +54,7 @@ function syncUi(): void {
   doneBtn.textContent = state === "sending" ? text.sending : text.done;
   const message =
     state === "failed"
-      ? text.failed
+      ? failure
       : state === "sent"
         ? text.sent
         : state === "cancelled"
@@ -65,6 +66,7 @@ function syncUi(): void {
   const noted = message === agentNote;
   status.toggleAttribute("data-quiet", noted && agentNoteStyle === "quiet");
   status.toggleAttribute("data-alert", noted && agentNoteStyle === "alert");
+  status.toggleAttribute("data-clear-of-tools", message === text.tooLarge);
 }
 
 const AGENT_NOTE_MS = 4_000;
@@ -247,7 +249,8 @@ async function send(): Promise<void> {
     const png = await blobToBase64(await renderPng(app.drawing, backgroundImage));
     await post("/done", { svg, png });
     setState("sent");
-  } catch {
+  } catch (e) {
+    failure = e instanceof Error && e.message === "413" ? text.tooLarge : text.failed;
     setState("failed");
   }
 }
@@ -257,7 +260,10 @@ cancelBtn.addEventListener("click", () => {
   setState("sending");
   post("/cancel", {}).then(
     () => setState("cancelled"),
-    () => setState("failed"),
+    () => {
+      failure = text.failed;
+      setState("failed");
+    },
   );
 });
 doneBtn.addEventListener("click", async () => {
