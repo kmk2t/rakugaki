@@ -7,8 +7,8 @@
   "plugins": [
     {
       "name": "rakugaki",
-      "source": { "source": "npm", "package": "rakugaki", "version": "0.0.4" },
-      "version": "0.0.4",
+      "source": { "source": "npm", "package": "rakugaki", "version": "0.0.5" },
+      "version": "0.0.5",
       "description": "Let Claude ask you for a quick sketch when words fall short. Draw in the browser, on your phone or your computer; Claude reads it as a PNG. Runs locally, uploads nothing."
     }
   ]
