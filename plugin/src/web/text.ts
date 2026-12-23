@@ -42,6 +42,12 @@ const ja = {
   agentLooked: "エージェントが今の絵を確認しました",
   agentEdited: "エージェントが絵を修正しました",
   draftFailed: "下書きを表示できませんでした: {reason}",
+  cancelQuestion: "描いた絵は送られません。やめますか？",
+  cancelYes: "やめる",
+  timeLeft2: "残り 2 分を切りました。描き終えたら Done を押してください",
+  timeLeft30: "残り 30 秒を切りました。今すぐ Done を押してください",
+  refused: "この絵には受け取れないものが入っています（{reason}）。エージェントに伝えてください",
+  unsaved: "絵を保存できませんでした。エージェントに伝えてください",
   elsewhere: "エージェントが直すのは別の画面のページです",
 };
 
@@ -85,6 +91,12 @@ const en: Text = {
   agentLooked: "The agent looked at the drawing",
   agentEdited: "The agent changed the drawing",
   draftFailed: "Could not place the draft: {reason}",
+  cancelQuestion: "Your drawing will not be sent. Stop anyway?",
+  cancelYes: "Stop",
+  timeLeft2: "Less than 2 minutes left. Press Done when you are ready.",
+  timeLeft30: "Less than 30 seconds left. Press Done now.",
+  refused: "This drawing has something rakugaki cannot take ({reason}). Tell the agent.",
+  unsaved: "The drawing could not be saved. Tell the agent.",
   elsewhere: "The agent is editing the page open on your other screen",
 };
 

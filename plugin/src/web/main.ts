@@ -34,14 +34,15 @@ const confirmYes = el("confirm-yes", HTMLButtonElement);
 const token = new URLSearchParams(location.search).get("t") ?? "";
 const api = (path: string): string => `${path}?t=${encodeURIComponent(token)}`;
 
-type State = "idle" | "sending" | "failed" | "sent" | "cancelled" | "expired";
+type State = "idle" | "sending" | "failed" | "sent" | "cancelled" | "expired" | "unsaved";
 let state: State = "idle";
 let failure = text.failed;
 let app: DrawingApp | undefined;
 let drawingTools: DrawingTools | undefined;
 let backgroundImage: ImageBitmap | undefined;
 
-const ended = (): boolean => state === "sent" || state === "cancelled" || state === "expired";
+const ended = (): boolean =>
+  state === "sent" || state === "cancelled" || state === "expired" || state === "unsaved";
 const locked = (): boolean => state === "sending" || ended();
 const strokes = (): number => app?.drawing.shapes.length ?? 0;
 
@@ -52,6 +53,10 @@ function syncUi(): void {
   cancelBtn.disabled = locked();
   doneBtn.disabled = locked() || !app;
   doneBtn.textContent = state === "sending" ? text.sending : text.done;
+  const note =
+    agentNote && !(deadlineNote && agentNoteStyle === "alert")
+      ? agentNote
+      : deadlineNote || agentNote;
   const message =
     state === "failed"
       ? failure
@@ -61,14 +66,17 @@ function syncUi(): void {
           ? text.cancelled
           : state === "expired"
             ? text.expired
-            : agentNote;
+            : state === "unsaved"
+              ? text.unsaved
+              : note;
   if (status.textContent !== message) status.textContent = message;
-  const noted = message === agentNote;
+  const noted = message !== "" && message === agentNote;
+  const hurried = message !== "" && message === deadlineNote;
   status.toggleAttribute("data-quiet", noted && agentNoteStyle === "quiet");
-  status.toggleAttribute("data-alert", noted && agentNoteStyle === "alert");
+  status.toggleAttribute("data-alert", hurried || (noted && agentNoteStyle === "alert"));
   status.toggleAttribute(
     "data-clear-of-tools",
-    message === text.tooLarge || message === text.tooLargeImage,
+    hurried || (state === "failed" && message !== text.failed),
   );
 }
 
@@ -78,6 +86,7 @@ let agentNoteStyle: "plain" | "quiet" | "alert" = "plain";
 let agentNoteTimer: ReturnType<typeof setTimeout> | undefined;
 /** The strokes when the alert was shown: it stays until that number changes */
 let alertStrokes: number | undefined;
+let deadlineNote = "";
 
 function clearAgentNote(): void {
   clearTimeout(agentNoteTimer);
@@ -102,7 +111,8 @@ function setState(next: State): void {
   syncUi();
   // Browsers let a page close itself only when a script opened it or it has one entry in its history
   // (a URL opened in a new tab from outside, as --open does). Elsewhere this does nothing and the status stays.
-  if (ended()) setTimeout(() => window.close(), CLOSE_DELAY_MS);
+  if (ended()) forgetDrawing();
+  if (ended() && next !== "unsaved") setTimeout(() => window.close(), CLOSE_DELAY_MS);
 }
 
 function watchDeadline(timeLeftMs: number): void {
@@ -112,11 +122,66 @@ function watchDeadline(timeLeftMs: number): void {
     if (confirmDialog.open) reply(false);
     setState("expired");
   };
-  setTimeout(expire, timeLeftMs);
-  document.addEventListener("visibilitychange", () => {
-    if (Date.now() >= deadline) expire();
-  });
+  const tick = (): void => {
+    const left = deadline - Date.now();
+    if (left <= 0) {
+      expire();
+      return;
+    }
+    const note = left <= 30_000 ? text.timeLeft30 : left <= 120_000 ? text.timeLeft2 : "";
+    if (note === deadlineNote) return;
+    deadlineNote = note;
+    syncUi();
+  };
+  // A little after each moment, so that a timer that fires early does not miss it
+  for (const before of [120_000, 30_000, 0]) {
+    setTimeout(tick, Math.max(0, timeLeftMs - before) + 50);
+  }
+  document.addEventListener("visibilitychange", tick);
+  tick();
 }
+
+const STORE_KEY = `rakugaki:${token}`;
+const SAVE_DELAY_MS = 300;
+let drawingAtOpen: string | undefined;
+let saveTimer: ReturnType<typeof setTimeout> | undefined;
+
+const drawn = (): string => JSON.stringify(app?.drawing.toJSON());
+
+function forgetDrawing(): void {
+  clearTimeout(saveTimer);
+  try {
+    sessionStorage.removeItem(STORE_KEY);
+  } catch {}
+}
+
+function saveDrawing(): void {
+  clearTimeout(saveTimer);
+  if (!app || drawingAtOpen === undefined || ended()) return;
+  try {
+    sessionStorage.setItem(
+      STORE_KEY,
+      JSON.stringify({ opened: drawingAtOpen, drawing: app.drawing.toJSON() }),
+    );
+  } catch {
+    forgetDrawing();
+  }
+}
+
+function keptDrawing(): { opened: string; drawing: DrawingData } | undefined {
+  try {
+    const kept: unknown = JSON.parse(sessionStorage.getItem(STORE_KEY) ?? "null");
+    if (isRecord(kept) && typeof kept.opened === "string" && isRecord(kept.drawing)) {
+      return { opened: kept.opened, drawing: kept.drawing as unknown as DrawingData };
+    }
+  } catch {}
+  return undefined;
+}
+
+window.addEventListener("pagehide", saveDrawing);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") saveDrawing();
+});
 
 let answer: ((yes: boolean) => void) | undefined;
 
@@ -143,7 +208,17 @@ async function post(path: string, body: unknown): Promise<void> {
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
   });
-  if (!res.ok) throw new Error(String(res.status));
+  if (!res.ok) throw new Refused(res.status, (await res.text()).slice(0, 200));
+}
+
+class Refused extends Error {
+  readonly status: number;
+  readonly reason: string;
+  constructor(status: number, reason: string) {
+    super(String(status));
+    this.status = status;
+    this.reason = reason;
+  }
 }
 
 function exportBox(drawing: DrawingApp["drawing"]): {
@@ -253,13 +328,21 @@ async function send(): Promise<void> {
     await post("/done", { svg, png });
     setState("sent");
   } catch (e) {
-    const tooLarge = backgroundImage ? text.tooLargeImage : text.tooLarge;
-    failure = e instanceof Error && e.message === "413" ? tooLarge : text.failed;
+    const status = e instanceof Refused ? e.status : undefined;
+    if (status === 500) return setState("unsaved");
+    failure = text.failed;
+    if (status === 413) failure = backgroundImage ? text.tooLargeImage : text.tooLarge;
+    if (e instanceof Refused && status === 400) {
+      failure = text.refused.replace("{reason}", () => e.reason);
+    }
     setState("failed");
   }
 }
 
-cancelBtn.addEventListener("click", () => {
+cancelBtn.addEventListener("click", async () => {
+  if (locked()) return;
+  const changed = app && drawingAtOpen !== undefined && drawn() !== drawingAtOpen;
+  if (changed && !(await ask(text.cancelQuestion, text.cancelYes))) return;
   if (locked()) return;
   setState("sending");
   post("/cancel", {}).then(
@@ -391,16 +474,29 @@ async function start(): Promise<void> {
     syncDrawing();
   }
 
-  mount();
-  if (config.draft !== undefined) {
-    await placeDraft(config.draft, () => {
-      if (app) mount(app.drawing.toJSON());
-    });
-    if (!paper) {
-      await afterLayout();
-      if (app) fitAll(app.drawing);
+  const kept = keptDrawing();
+  let restored = false;
+  if (kept) {
+    try {
+      mount(kept.drawing);
+      restored = true;
+    } catch {
+      forgetDrawing();
     }
   }
+  if (!restored) {
+    mount();
+    if (config.draft !== undefined) {
+      await placeDraft(config.draft, () => {
+        if (app) mount(app.drawing.toJSON());
+      });
+    }
+  }
+  if (!paper && (restored || config.draft !== undefined)) {
+    await afterLayout();
+    if (app) fitAll(app.drawing);
+  }
+  drawingAtOpen = restored ? kept?.opened : drawn();
   const snapshot: AgentTool = {
     name: "rakugaki_snapshot",
     description:
@@ -477,6 +573,8 @@ function syncDrawing(): void {
   if (state === "failed") state = "idle";
   if (alertStrokes !== undefined && alertStrokes !== strokes()) clearAgentNote();
   syncUi();
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(saveDrawing, SAVE_DELAY_MS);
 }
 
 start().catch((e: unknown) => {

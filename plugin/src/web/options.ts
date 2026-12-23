@@ -78,6 +78,7 @@ export function appOptions(
     lineWidth: thin,
     layers: false,
     export: false,
+    insertImage: false,
     shortcuts: "window",
     theme: "light",
     lang,

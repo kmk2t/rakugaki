@@ -182,14 +182,29 @@ export function validateSvg(
 
   let pos = root.end;
   let strokes = 0;
+  let openGroups = 0;
   for (;;) {
     while (/\s/.test(svg[pos] ?? "")) pos++;
     if (svg.startsWith("</svg>", pos)) {
+      if (openGroups > 0) return fail("<g> is not closed");
       pos += "</svg>".length;
       break;
     }
+    if (openGroups > 0 && svg.startsWith("</g>", pos)) {
+      openGroups--;
+      pos += "</g>".length;
+      continue;
+    }
     const tag = readTag(svg, pos);
     if (typeof tag === "string") return fail(tag);
+    if (tag.name === "g") {
+      if (tag.selfClosing) return fail("<g> must hold its shapes");
+      const bad = checkAttrs(tag, {});
+      if (bad) return fail(bad);
+      openGroups++;
+      pos = tag.end;
+      continue;
+    }
     if (tag.name === "text") {
       const end = readText(svg, tag);
       if (typeof end === "string") return fail(end);

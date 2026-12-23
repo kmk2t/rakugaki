@@ -146,10 +146,10 @@ export const EXIT_CODES: readonly ExitCodeText[] = [
   { code: 0, help: "received", readme: { en: "A drawing was received.", ja: "絵を受け取った。" } },
   {
     code: 1,
-    help: "failed (port in use, cannot write, invalid SVG, ...)",
+    help: "failed (port in use, cannot write, ...)",
     readme: {
-      en: "Failed (port in use, cannot write, invalid SVG, ...).",
-      ja: "失敗（ポートが使えない・書き込めない・SVG が不正など）。",
+      en: "Failed (port in use, cannot write, ...).",
+      ja: "失敗（ポートが使えない・書き込めないなど）。",
     },
   },
   { code: 2, help: "bad arguments", readme: { en: "Bad arguments.", ja: "引数の誤り。" } },

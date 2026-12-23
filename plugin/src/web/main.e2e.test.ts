@@ -1,5 +1,5 @@
-import { type ChildProcess, spawn } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,46 +8,13 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { withFixedFont } from "../../testing/fixed-font.ts";
 import { decodePng, makePng } from "../../testing/images.ts";
 import { openChromium } from "../../testing/launch-options.mjs";
+import { type Cli, startCli } from "../../testing/start-cli.ts";
 import { writtenIn } from "../../testing/written.ts";
 
 const root = new URL("../..", import.meta.url).pathname;
+
 const shots = process.env.RAKUGAKI_SHOTS;
 const PAST_THE_SEND_LIMIT = 6 * 1024 * 1024;
-
-interface Cli {
-  url: string;
-  out: string;
-  exit: Promise<number | null>;
-  stdout(): string;
-  stderr(): string;
-  child: ChildProcess;
-}
-
-async function startCli(...args: string[]): Promise<Cli> {
-  const cli = join(root, "bin/rakugaki");
-  if (!existsSync(join(root, "dist/cli.mjs"))) throw new Error("run `bun run build` first");
-  const out = await mkdtemp(join(tmpdir(), "rakugaki-screen-"));
-  const child = spawn(
-    process.execPath,
-    [cli, "--format", "both", "-o", out, "--timeout", "120", ...args],
-    { stdio: "pipe" },
-  );
-  let stdout = "";
-  let stderr = "";
-  child.stdout?.on("data", (d) => {
-    stdout += String(d);
-  });
-  const exit = new Promise<number | null>((r) => child.on("exit", r));
-  const url = await new Promise<string>((resolve, reject) => {
-    child.stderr?.on("data", (d) => {
-      stderr += String(d);
-      const m = /^url=(.+)$/m.exec(stderr);
-      if (m) resolve(m[1] as string);
-    });
-    child.on("exit", () => reject(new Error(`exited early: ${stderr}`)));
-  });
-  return { url, out, exit, stdout: () => stdout, stderr: () => stderr, child };
-}
 
 type Point = readonly [number, number];
 
@@ -678,7 +645,7 @@ describe("other screen behaviour", () => {
     expect(await page.getByRole("button", { name: "Done" }).isDisabled()).toBe(false);
   });
 
-  it.each([400, 403, 500, "no answer"] as const)(
+  it.each([403, "no answer"] as const)(
     "asks to press Done again when sending fails with %s, also after a 413",
     async (failure) => {
       const cli = await startCli();

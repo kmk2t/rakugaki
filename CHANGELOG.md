@@ -6,6 +6,14 @@ The package is 0.x, so the options and the output of the command may change in a
 
 ## [Unreleased]
 
+- A reload of the drawing page (also the one a phone does after dropping a tab in the background) goes on from what you drew, instead of starting over from an empty page or the draft.
+- The page now says when less than 2 minutes and less than 30 seconds are left.
+- **Cancel** asks first when the drawing has changed since the page opened.
+- A `-o` folder that cannot be written now ends the command with exit code 2 before it gives a URL, instead of failing after you pressed Done. If saving still fails, the page says so instead of asking you to press Done again.
+- When the command refuses what a drawing holds, the page says why instead of asking you to press Done again.
+- A request with the wrong token, host or origin is now refused before its body is read.
+- The drawing page uses path2draw 0.0.12. Putting a picture into a drawing is turned off (rakugaki cannot take it; use `--background` to draw on a picture).
+
 ## [0.0.5] - 2026-12-23
 
 - When a drawing is too large to send, the drawing page now says so and asks you to remove some strokes, instead of only asking you to press Done again.
