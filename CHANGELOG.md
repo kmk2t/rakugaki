@@ -6,6 +6,8 @@ The package is 0.x, so the options and the output of the command may change in a
 
 ## [Unreleased]
 
+## [0.0.9] - 2026-12-23
+
 The drawing page uses path2draw 0.0.16.
 
 - With the move tool, the frame around the selected shapes has a round handle above it: drag it to rotate them (with Shift, in steps of 15 degrees; Escape during the drag puts them back). The PNG and the SVG have the shapes as turned, and the bar of the selected shapes is a little higher to leave room for the handle.
