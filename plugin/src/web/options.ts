@@ -15,6 +15,7 @@ export const HANDLED = {
   locked: "kept",
   text: "kept",
   image: "refused",
+  motion: "refused",
   groups: "kept",
 } as const satisfies Record<keyof ShapeData, Handling>;
 
@@ -29,6 +30,11 @@ export const HANDLED_STYLE = {
   lineDash: "kept",
   lineDashOffset: "kept",
   globalAlpha: "kept",
+  shadowColor: "refused",
+  shadowBlur: "refused",
+  shadowOffsetX: "refused",
+  shadowOffsetY: "refused",
+  blur: "refused",
 } as const satisfies Record<keyof PathStyle, Handling>;
 
 export const HANDLED_TEXT = {
@@ -116,6 +122,7 @@ export function appOptions(
     layers: false,
     export: false,
     insertImage: false,
+    trace: false,
     shortcuts: "window",
     theme: "light",
     lang,

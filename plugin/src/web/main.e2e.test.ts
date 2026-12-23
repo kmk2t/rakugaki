@@ -1317,6 +1317,37 @@ describe("the agent edits the page", () => {
     expect(svg).toMatch(/<g>\s*<path [^>]*\/>\s*<text [\s\S]*<\/text>\s*<\/g>/);
   });
 
+  it("refuses a draft with a shadow and agent edits with blur or motion", async () => {
+    const shape = DRAFT.add[0];
+    const cli = await startCli(
+      "--draft",
+      await draftFile({ add: [{ ...shape, style: { shadowColor: "#111111", shadowBlur: 4 } }] }),
+    );
+    cleanup.push(() => void cli.child.kill("SIGKILL"));
+    const s = await openScreen(browser, cli, { ...profiles.desktop, locale: "en-US" });
+    cleanup.push(() => s.context.close());
+    await waitForStatus(s.page, "Could not place the draft: add[0].style.shadowColor");
+
+    const added = await agentCall(cli, "path2draw_edit_shapes", { add: [shape] });
+    expect(added.result).toMatchObject({ added: ["header"] });
+    const result = await agentCall(cli, "path2draw_edit_shapes", {
+      add: [DRAFT.add[1]],
+      change: [{ id: "header", style: { blur: 4 } }],
+    });
+    expect(result.result).toMatchObject({
+      issues: [{ path: "change[0].style.blur" }],
+      error: expect.stringContaining("change[0].style.blur"),
+    });
+    const motion = await agentCall(cli, "path2draw_edit_shapes", {
+      change: [{ id: "header", motion: { type: "move", x: 40, y: 0, duration: 1 } }],
+    });
+    expect(motion.result).toMatchObject({
+      issues: [{ path: "change[0].motion" }],
+      error: expect.stringContaining("change[0].motion"),
+    });
+    expect((await readDrawing(cli)).shapes.map((shape) => shape.id)).toEqual(["header"]);
+  });
+
   it("draws a shape added with a colour only in the width of the pen, from --draft and from rakugaki call", async () => {
     const colourOnly = { strokeStyle: "#c81e1e" };
     const cli = await startCli(
