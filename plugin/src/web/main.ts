@@ -115,7 +115,7 @@ function setState(next: State): void {
   // (a URL opened in a new tab from outside, as --open does). Elsewhere this does nothing and the status stays.
   if (ended()) forgetDrawing();
   if (ended() && next !== "unsaved") setTimeout(() => window.close(), CLOSE_DELAY_MS);
-  if (next === "failed") leaveSoon();
+  if (next === "failed") leaveThrottled();
 }
 
 function watchDeadline(timeLeftMs: number): void {
@@ -187,16 +187,13 @@ function keptDrawing(): { opened: string; drawing: DrawingData } | undefined {
 
 const LEAVE_DELAY_MS = 1_000;
 let lastSeconds = false;
-/** The drawing that the command was last told of; undefined when that is not known */
-let leftDrawing: string | undefined;
+let confirmedDrawing: string | undefined;
 let commandHasDrawing = false;
-/** Also true after a request that failed, or a reload: the command may have a drawing from before */
 let commandMayHaveDrawing = false;
 let leaving = false;
 let leaveAgain = false;
 let leaveTimer: ReturnType<typeof setTimeout> | undefined;
 
-/** Leaves the drawing in progress with the command, which saves it only if the time runs out */
 async function leaveDrawing(): Promise<void> {
   leaveAgain = true;
   if (leaving) return;
@@ -213,21 +210,20 @@ async function leaveOnce(): Promise<void> {
   if (!app || drawingAtOpen === undefined || locked()) return;
   const now = drawn();
   const unchanged = now === drawingAtOpen;
-  if (now === leftDrawing || (unchanged && !commandMayHaveDrawing)) return;
+  if (now === confirmedDrawing || (unchanged && !commandMayHaveDrawing)) return;
   const body = unchanged
     ? {}
     : { png: await blobToBase64(await renderPng(app.drawing, backgroundImage)) };
   if (locked()) return;
-  leftDrawing = undefined;
+  confirmedDrawing = undefined;
   commandMayHaveDrawing = true;
   await post("/unsent", body);
-  leftDrawing = now;
+  confirmedDrawing = now;
   commandHasDrawing = !unchanged;
   commandMayHaveDrawing = commandHasDrawing;
 }
 
-/** Does not start over at each change, so that someone who draws without a pause is not left out */
-function leaveSoon(): void {
+function leaveThrottled(): void {
   if (leaveTimer !== undefined || !(lastSeconds || document.visibilityState === "hidden")) return;
   leaveTimer = setTimeout(() => {
     leaveTimer = undefined;
@@ -560,7 +556,7 @@ async function start(): Promise<void> {
   }
   drawingAtOpen = restored ? kept?.opened : drawn();
   commandMayHaveDrawing = restored;
-  leaveSoon();
+  leaveThrottled();
   const snapshot: AgentTool = {
     name: "rakugaki_snapshot",
     description:
@@ -639,7 +635,7 @@ function syncDrawing(): void {
   syncUi();
   clearTimeout(saveTimer);
   saveTimer = setTimeout(saveDrawing, SAVE_DELAY_MS);
-  leaveSoon();
+  leaveThrottled();
 }
 
 start().catch((e: unknown) => {

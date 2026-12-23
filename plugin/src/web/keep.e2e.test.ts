@@ -174,7 +174,6 @@ describe("a drawing that is not sent", () => {
       return "png" in res.request().postDataJSON() === (what === "png");
     });
 
-  // Both at once: each waits for a real timeout
   it("is saved as a snapshot when the time is up, and only when something was drawn", async () => {
     const clis = await Promise.all([start("--timeout", "5"), start("--timeout", "5")]);
     const [drawnOn, blank] = clis;
