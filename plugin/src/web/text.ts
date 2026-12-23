@@ -35,6 +35,8 @@ const ja = {
   sent: "送信しました。ページを閉じて大丈夫です",
   cancelled: "キャンセルしました。ページを閉じて大丈夫です",
   expired: "時間切れになりました。ページを閉じて大丈夫です",
+  expiredKept:
+    "時間切れになりました。絵は送信されていませんが、描きかけはエージェントに渡してあります。チャットに戻ってください",
   failed: "送信できませんでした。もう一度お試しください",
   tooLarge: "絵が大きすぎて送信できません。線を減らして、もう一度 Done を押してください",
   tooLargeImage:
@@ -84,6 +86,8 @@ const en: Text = {
   sent: "Sent. You can close this page.",
   cancelled: "Cancelled. You can close this page.",
   expired: "Time is up. You can close this page.",
+  expiredKept:
+    "Time is up. Your drawing was not sent, but the agent has it as it was. Go back to the chat.",
   failed: "Could not send. Press Done again.",
   tooLarge: "The drawing is too large to send. Remove some strokes, then press Done again.",
   tooLargeImage:

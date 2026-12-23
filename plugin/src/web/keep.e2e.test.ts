@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -165,6 +165,57 @@ it("tells the time left at two minutes and at 30 seconds, until the time is up",
   await page.clock.fastForward(40_000);
   await status(page, "Time is up");
   expect(await note.textContent()).not.toContain("left");
+});
+
+describe("a drawing that is not sent", () => {
+  const left = (page: Page, what: "png" | "nothing") =>
+    page.waitForResponse((res) => {
+      if (new URL(res.url()).pathname !== "/unsent" || !res.ok()) return false;
+      return "png" in res.request().postDataJSON() === (what === "png");
+    });
+
+  it("is saved as a snapshot when the time is up, and only when something was drawn", async () => {
+    const clis = await Promise.all([start("--timeout", "5"), start("--timeout", "5")]);
+    const [drawnOn, blank] = clis;
+    const pages = await Promise.all([open(drawnOn), open(blank)]);
+    await draw(pages[0]);
+    await Promise.all([
+      status(
+        pages[0],
+        "Time is up. Your drawing was not sent, but the agent has it as it was. Go back to the chat.",
+      ).then(() => shot(pages[0], "expired-kept")),
+      status(pages[1], "Time is up. You can close this page."),
+    ]);
+    expect(await Promise.all(clis.map((cli) => cli.exit))).toEqual([124, 124]);
+    expect(clis.map((cli) => cli.stdout())).toEqual(["", ""]);
+    const path = writtenIn(drawnOn.out, "png", "drawing-snapshot");
+    expect(drawnOn.stderr()).toContain(`\nsnapshot=${path}\n`);
+    expect(darkPixels(path)).toBeGreaterThan(100);
+    expect(blank.stderr()).not.toContain("snapshot=");
+    expect(readdirSync(blank.out)).toEqual([]);
+  });
+
+  it("goes to the command when the page is hidden, and Cancel drops it", async () => {
+    const cli = await start();
+    const page = await open(cli);
+    await draw(page);
+    const first = left(page, "png");
+    await page.evaluate(() => {
+      Object.defineProperty(document, "visibilityState", { get: () => "hidden" });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await first;
+    const takenBack = left(page, "nothing");
+    await press(page, "Undo");
+    await takenBack;
+    const again = left(page, "png");
+    await draw(page);
+    await again;
+    await press(page, "Cancel");
+    await press(page, "Stop");
+    expect(await cli.exit).toBe(3);
+    expect(readdirSync(cli.out)).toEqual([]);
+  });
 });
 
 describe("a Done that the command does not take", () => {

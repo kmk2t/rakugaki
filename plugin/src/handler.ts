@@ -42,6 +42,8 @@ export interface HandlerOptions {
   /** Called when the user presses Cancel */
   cancel(): void;
   snapshot?(png: Uint8Array): Promise<string>;
+  /** Gets the drawing in progress each time the page leaves one, and undefined when the page takes it back */
+  unsent?(png: Uint8Array | undefined): void;
   agentPollWaitMs?: number;
   /** A page that has not polled for this long no longer gets the calls of the agent */
   agentStaleMs?: number;
@@ -85,7 +87,7 @@ const PAGE_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const LOCAL_HOST = /^(localhost|127\.0\.0\.1):\d+$/;
 const LOOPBACK = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
 export const SNAPSHOT_TOOL = "rakugaki_snapshot";
-const PAGE_PATHS = ["/done", "/cancel", "/agent/result"];
+const PAGE_PATHS = ["/done", "/cancel", "/unsent", "/agent/result"];
 
 function parseJson(body: Uint8Array): { value: unknown } | undefined {
   try {
@@ -113,17 +115,25 @@ export function createHandler(options: HandlerOptions): Handler {
   const pollMs = options.agentPollWaitMs ?? 25_000;
   const relay = createRelay(options.agentStaleMs ?? 60_000);
 
+  function pngOf(value: unknown): { png: Uint8Array } | { status: 400 | 413; reason: string } {
+    if (typeof value !== "string") return { status: 400, reason: "png must be a base64 string" };
+    const png = decodeBase64Png(value);
+    if (!png) return { status: 400, reason: "invalid base64 png" };
+    if (png.length > maxPngBytes) return { status: 413, reason: "PNG is too large" };
+    const checked = validatePng(png, { expectedSize: fixedSize, maxBytes: maxPngBytes });
+    return checked.ok ? { png } : { status: 400, reason: checked.reason };
+  }
+
   async function snapshotOf(result: unknown): Promise<unknown> {
     if (!isObject(result)) return { error: "the page sent no PNG" };
     if ("error" in result) return result;
-    const { png } = result;
-    if (typeof png !== "string" || !options.snapshot) return { error: "the page sent no PNG" };
-    const bytes = decodeBase64Png(png);
-    if (!bytes) return { error: "invalid base64 png" };
-    const checked = validatePng(bytes, { expectedSize: fixedSize, maxBytes: maxPngBytes });
-    if (!checked.ok) return { error: checked.reason };
+    if (typeof result.png !== "string" || !options.snapshot) {
+      return { error: "the page sent no PNG" };
+    }
+    const taken = pngOf(result.png);
+    if ("reason" in taken) return { error: taken.reason };
     try {
-      return { png: await options.snapshot(bytes) };
+      return { png: await options.snapshot(taken.png) };
     } catch (e) {
       return { error: `could not write the PNG (${e instanceof Error ? e.message : String(e)})` };
     }
@@ -180,6 +190,20 @@ export function createHandler(options: HandlerOptions): Handler {
     }
     const taken = relay.acceptResult(page, body.id, body.result);
     return taken ? json({ ok: true }) : text(409, "not given");
+  }
+
+  function leaveUnsent(req: Req): Res {
+    const parsed = parseJson(req.body);
+    if (!parsed) return text(400, "json");
+    if (!isObject(parsed.value)) return text(400, "the body must be a JSON object");
+    if (!("png" in parsed.value)) {
+      options.unsent?.(undefined);
+      return json({ ok: true });
+    }
+    const taken = pngOf(parsed.value.png);
+    if ("reason" in taken) return text(taken.status, taken.reason);
+    options.unsent?.(taken.png);
+    return json({ ok: true });
   }
 
   return {
@@ -246,6 +270,7 @@ export function createHandler(options: HandlerOptions): Handler {
         return json({ ok: true });
       }
       if (req.body.length > maxBodyBytes) return text(413, "too large");
+      if (url.pathname === "/unsent") return leaveUnsent(req);
 
       let svg: unknown;
       let png: unknown;
@@ -268,15 +293,9 @@ export function createHandler(options: HandlerOptions): Handler {
       if (png === undefined) {
         if (requirePng) return text(400, "png is required");
       } else {
-        if (typeof png !== "string") return text(400, "png must be a base64 string");
-        pngBytes = decodeBase64Png(png);
-        if (!pngBytes) return text(400, "invalid base64 png");
-        if (pngBytes.length > maxPngBytes) return text(413, "PNG is too large");
-        const checkedPng = validatePng(pngBytes, {
-          expectedSize: fixedSize,
-          maxBytes: maxPngBytes,
-        });
-        if (!checkedPng.ok) return text(400, checkedPng.reason);
+        const taken = pngOf(png);
+        if ("reason" in taken) return text(taken.status, taken.reason);
+        pngBytes = taken.png;
       }
 
       accepted = true;

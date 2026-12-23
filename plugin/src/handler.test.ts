@@ -14,6 +14,7 @@ const PNG = pngHeader(1280, 960).toString("base64");
 function setup(extra: Pick<HandlerOptions, "requirePng" | "size"> = {}) {
   const accepted: { svg: string; strokes: number; png?: Uint8Array }[] = [];
   const cancelled = { count: 0 };
+  const unsent: (Uint8Array | undefined)[] = [];
   const handler = createHandler({
     token: TOKEN,
     html: "<html>screen</html>",
@@ -25,8 +26,9 @@ function setup(extra: Pick<HandlerOptions, "requirePng" | "size"> = {}) {
     cancel() {
       cancelled.count++;
     },
+    unsent: (png) => void unsent.push(png),
   });
-  return { handler, accepted, cancelled };
+  return { handler, accepted, cancelled, unsent };
 }
 
 const post = (over: Partial<Req> = {}, body: unknown = { svg: SVG, png: PNG }): Req => ({
@@ -289,6 +291,62 @@ describe("POST /cancel", () => {
     );
     expect(evil.status).toBe(403);
     expect(cancelled.count).toBe(0);
+  });
+});
+
+describe("POST /unsent", () => {
+  const leave = (body: unknown, over: Partial<Req> = {}): Req =>
+    post({ url: `/unsent?t=${TOKEN}`, ...over }, body);
+
+  it("takes the PNG of a drawing in progress, and {} takes it back", async () => {
+    const { handler, accepted, unsent } = setup();
+    const res = await handler.handle(leave({ png: PNG }));
+    expect(res.status).toBe(200);
+    expect(JSON.parse(String(res.body))).toEqual({ ok: true });
+    expect((await handler.handle(leave({}))).status).toBe(200);
+    expect(unsent).toEqual([new Uint8Array(pngHeader(1280, 960)), undefined]);
+    expect(accepted).toHaveLength(0);
+    expect((await handler.handle(post())).status).toBe(200);
+  });
+
+  it.each([
+    ["not JSON", "{", "json"],
+    ["not an object", [], "the body must be a JSON object"],
+    ["a png that is not a string", { png: null }, "png must be a base64 string"],
+    ["not base64", { png: "***" }, "invalid base64 png"],
+    ["not a PNG", { png: Buffer.alloc(60).toString("base64") }, "not a PNG"],
+    [
+      "not the size of the paper",
+      { png: pngHeader(960, 1280).toString("base64") },
+      "PNG size must be 1280x960",
+    ],
+  ])("400 for %s", async (_, body, reason) => {
+    const { handler, unsent } = setup({ size: { width: 1280, height: 960 } });
+    expect(await handler.handle(leave(body))).toMatchObject({ status: 400, body: reason });
+    expect(unsent).toEqual([]);
+  });
+
+  it("413 for a body over the limit", async () => {
+    const { handler, unsent } = setup();
+    const res = await handler.handle(leave({ png: "A".repeat(MAX_BODY_BYTES) }));
+    expect(res.status).toBe(413);
+    expect(unsent).toEqual([]);
+  });
+
+  it("refuses a wrong token, host or origin before the body is read", () => {
+    const { handler } = setup();
+    expect(handler.refuse(leave({}))).toBeUndefined();
+    expect(handler.refuse(leave({}, { url: "/unsent?t=wrong" }))?.status).toBe(403);
+    expect(handler.refuse(leave({}, { headers: { host: "evil.example:5000" } }))?.status).toBe(403);
+    const headers = { host: HOST, origin: "http://evil.example" };
+    expect(handler.refuse(leave({}, { headers }))?.status).toBe(403);
+  });
+
+  it.each(["/done", "/cancel"])("409 after %s", async (path) => {
+    const { handler, unsent } = setup();
+    expect((await handler.handle(post({ url: `${path}?t=${TOKEN}` }))).status).toBe(200);
+    expect((await handler.handle(leave({ png: PNG }))).status).toBe(409);
+    expect(unsent).toEqual([]);
   });
 });
 

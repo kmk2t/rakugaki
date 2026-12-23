@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { chmod, mkdtemp, realpath, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -303,6 +303,87 @@ it("exits 124 on timeout", async () => {
   const { io, err } = makeIO();
   expect(await main(["--timeout", "1"], io)).toBe(124);
   expect(err.join("")).toContain("nothing was sent");
+});
+
+describe("a drawing in progress that the page left with the command", () => {
+  const WAITED = "Waited 1 seconds; nothing was sent\n";
+
+  async function session(...argv: string[]) {
+    const dir = await mkdtemp(join(tmpdir(), "rakugaki-unsent-"));
+    const { io, out, err, url } = makeIO();
+    const exit = main(["-o", dir, ...argv], io);
+    const href = await url;
+    const u = new URL(href);
+    const send = async (path: string, body: unknown) => {
+      const res = await fetch(`${u.origin}${path}${u.search}`, {
+        method: "POST",
+        body: JSON.stringify(body),
+      });
+      expect(res.status).toBe(200);
+    };
+    return {
+      dir,
+      url: href,
+      exit,
+      leave: (png: Buffer) => send("/unsent", { png: png.toString("base64") }),
+      takeBack: () => send("/unsent", {}),
+      cancel: () => send("/cancel", {}),
+      stdout: () => out.join(""),
+      stderr: () => err.join(""),
+    };
+  }
+
+  it("is saved at the timeout, the last one only, with nothing on standard output", async () => {
+    const s = await session("--timeout", "1", "--title", "login", "--format", "svg");
+    await s.leave(pngHeader(10, 10));
+    await s.leave(PNG);
+    expect(await s.exit).toBe(124);
+    expect(s.stdout()).toBe("");
+    const name = "20261207-010203-login-snapshot.png";
+    expect(s.stderr()).toContain(
+      `${WAITED}The drawing as the page last had it was saved (the user did not press Done):\nsnapshot=${join(s.dir, name)}\n`,
+    );
+    expect(await readdir(s.dir)).toEqual([name]);
+    expect(readFileSync(join(s.dir, name)).equals(PNG)).toBe(true);
+  });
+
+  it("is not there at the timeout when the page left none, or took it back", async () => {
+    const none = await session("--timeout", "1");
+    const back = await session("--timeout", "1");
+    await back.leave(PNG);
+    await back.takeBack();
+    expect([await none.exit, await back.exit]).toEqual([124, 124]);
+    expect(none.stderr().endsWith(WAITED)).toBe(true);
+    expect(back.stderr().endsWith(WAITED)).toBe(true);
+    expect([await readdir(none.dir), await readdir(back.dir)]).toEqual([[], []]);
+  });
+
+  it("is dropped on Cancel and on Done", async () => {
+    const cancelled = await session();
+    await cancelled.leave(PNG);
+    await cancelled.cancel();
+    expect(await cancelled.exit).toBe(3);
+    expect(await readdir(cancelled.dir)).toEqual([]);
+
+    const done = await session();
+    await done.leave(PNG);
+    await post(done.url);
+    expect(await done.exit).toBe(0);
+    expect(await readdir(done.dir)).toEqual([`${NAME}.png`]);
+  });
+
+  it("exits 124 and says why when it cannot be saved", async () => {
+    const s = await session("--timeout", "1");
+    await s.leave(PNG);
+    await rm(s.dir, { recursive: true });
+    await writeFile(s.dir, "");
+    expect(await s.exit).toBe(124);
+    expect(s.stdout()).toBe("");
+    expect(s.stderr()).toMatch(
+      /nothing was sent\nCould not save the drawing as the page last had it \(.+\)\n$/,
+    );
+    expect(s.stderr()).not.toContain("snapshot=");
+  });
 });
 
 it("exits 130 when interrupted", async () => {
