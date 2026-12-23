@@ -182,7 +182,6 @@ export function validateSvg(
 
   let pos = root.end;
   let strokes = 0;
-  // A <g> is only a bracket around shapes (no attributes), so counting them is enough.
   let openGroups = 0;
   for (;;) {
     while (/\s/.test(svg[pos] ?? "")) pos++;

@@ -22,7 +22,6 @@ async function start(): Promise<number> {
   return server.port;
 }
 
-/** Declares a large body and sends only its first bytes: an answer means the rest was not waited for. */
 function statusBeforeTheBody(
   port: number,
   path: string,

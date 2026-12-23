@@ -1,4 +1,3 @@
-// What keeps a drawing from being lost: a reload, the time running out, Cancel and a refused Done.
 import { readFileSync } from "node:fs";
 import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -107,7 +106,6 @@ describe("a reload of the page", () => {
     await draw(page);
     await page.reload();
     await strokesAre(page, 2);
-    // Cancel still compares with the drawing as the page first opened it.
     await press(page, "Cancel");
     await page.getByRole("dialog").waitFor();
     await press(page, "Back");
@@ -191,7 +189,6 @@ describe("a Done that the command does not take", () => {
     const folder = join(await mkdtemp(join(tmpdir(), "rakugaki-out-")), "out");
     const cli = await start("-o", folder);
     const page = await open(cli);
-    // A file takes the name of the folder after the check at the start.
     await writeFile(folder, "");
     await draw(page);
     await press(page, "Done");

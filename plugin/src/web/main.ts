@@ -53,7 +53,6 @@ function syncUi(): void {
   cancelBtn.disabled = locked();
   doneBtn.disabled = locked() || !app;
   doneBtn.textContent = state === "sending" ? text.sending : text.done;
-  // A note that stays (an alert) gives way to the time running out; one that goes by itself does not
   const note =
     agentNote && !(deadlineNote && agentNoteStyle === "alert")
       ? agentNote
@@ -75,7 +74,6 @@ function syncUi(): void {
   const hurried = message !== "" && message === deadlineNote;
   status.toggleAttribute("data-quiet", noted && agentNoteStyle === "quiet");
   status.toggleAttribute("data-alert", hurried || (noted && agentNoteStyle === "alert"));
-  // A note that stays while the person still draws must not hide Undo and Clear
   status.toggleAttribute(
     "data-clear-of-tools",
     hurried || (state === "failed" && message !== text.failed),
@@ -88,7 +86,6 @@ let agentNoteStyle: "plain" | "quiet" | "alert" = "plain";
 let agentNoteTimer: ReturnType<typeof setTimeout> | undefined;
 /** The strokes when the alert was shown: it stays until that number changes */
 let alertStrokes: number | undefined;
-/** The time left, once it is short */
 let deadlineNote = "";
 
 function clearAgentNote(): void {
@@ -115,7 +112,6 @@ function setState(next: State): void {
   // Browsers let a page close itself only when a script opened it or it has one entry in its history
   // (a URL opened in a new tab from outside, as --open does). Elsewhere this does nothing and the status stays.
   if (ended()) forgetDrawing();
-  // Not after a drawing that was lost: the person has to read that
   if (ended() && next !== "unsaved") setTimeout(() => window.close(), CLOSE_DELAY_MS);
 }
 
@@ -145,12 +141,9 @@ function watchDeadline(timeLeftMs: number): void {
   tick();
 }
 
-// The drawing is kept in the tab, so that a reload (a phone drops a tab in the background) goes on
-// from it. sessionStorage, not localStorage: it goes with the tab, and every run has a new port.
 const STORE_KEY = `rakugaki:${token}`;
 const SAVE_DELAY_MS = 300;
-/** The drawing as the page first opened it, with the draft: Cancel asks when it differs */
-let opened: string | undefined;
+let drawingAtOpen: string | undefined;
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
 
 const drawn = (): string => JSON.stringify(app?.drawing.toJSON());
@@ -159,18 +152,18 @@ function forgetDrawing(): void {
   clearTimeout(saveTimer);
   try {
     sessionStorage.removeItem(STORE_KEY);
-  } catch {
-    // No storage: there is nothing kept
-  }
+  } catch {}
 }
 
 function saveDrawing(): void {
   clearTimeout(saveTimer);
-  if (!app || opened === undefined || ended()) return;
+  if (!app || drawingAtOpen === undefined || ended()) return;
   try {
-    sessionStorage.setItem(STORE_KEY, JSON.stringify({ opened, drawing: app.drawing.toJSON() }));
+    sessionStorage.setItem(
+      STORE_KEY,
+      JSON.stringify({ opened: drawingAtOpen, drawing: app.drawing.toJSON() }),
+    );
   } catch {
-    // Full or refused: an older drawing must not come back in place of this one
     forgetDrawing();
   }
 }
@@ -181,9 +174,7 @@ function keptDrawing(): { opened: string; drawing: DrawingData } | undefined {
     if (isRecord(kept) && typeof kept.opened === "string" && isRecord(kept.drawing)) {
       return { opened: kept.opened, drawing: kept.drawing as unknown as DrawingData };
     }
-  } catch {
-    // No storage, or what is there cannot be read: the page opens as the first time
-  }
+  } catch {}
   return undefined;
 }
 
@@ -338,7 +329,6 @@ async function send(): Promise<void> {
     setState("sent");
   } catch (e) {
     const status = e instanceof Refused ? e.status : undefined;
-    // The command has ended: pressing Done again cannot work
     if (status === 500) return setState("unsaved");
     failure = text.failed;
     if (status === 413) failure = backgroundImage ? text.tooLargeImage : text.tooLarge;
@@ -351,7 +341,7 @@ async function send(): Promise<void> {
 
 cancelBtn.addEventListener("click", async () => {
   if (locked()) return;
-  const changed = app && opened !== undefined && drawn() !== opened;
+  const changed = app && drawingAtOpen !== undefined && drawn() !== drawingAtOpen;
   if (changed && !(await ask(text.cancelQuestion, text.cancelYes))) return;
   if (locked()) return;
   setState("sending");
@@ -506,7 +496,7 @@ async function start(): Promise<void> {
     await afterLayout();
     if (app) fitAll(app.drawing);
   }
-  opened = restored ? kept?.opened : drawn();
+  drawingAtOpen = restored ? kept?.opened : drawn();
   const snapshot: AgentTool = {
     name: "rakugaki_snapshot",
     description:

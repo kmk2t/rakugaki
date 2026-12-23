@@ -29,7 +29,6 @@ function readBody(req: IncomingMessage, maxBodyBytes: number): Promise<Uint8Arra
   });
 }
 
-/** Throws away the rest of the body, and closes the connection soon if it keeps coming */
 function drop(req: IncomingMessage): void {
   req.resume();
   setTimeout(() => req.destroy(), 2000).unref();

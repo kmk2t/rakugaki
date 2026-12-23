@@ -50,7 +50,6 @@ export interface HandlerOptions {
 export type Head = Pick<Req, "method" | "url" | "headers" | "remoteAddress">;
 
 export interface Handler {
-  /** The answer to a request that is refused whatever its body holds, so that it is not read */
   refuse(head: Head): Res | undefined;
   handle(req: Req): Promise<Res>;
   end(): void;
@@ -130,7 +129,6 @@ export function createHandler(options: HandlerOptions): Handler {
     }
   }
 
-  /** Checks all but the body: the Host, the path, where the request comes from and the token */
   function screen(head: Head): { res: Res } | { url: URL; host: string } {
     const host = (head.headers.host ?? "").toLowerCase();
     if (!options.allowedHosts.includes(host)) return { res: text(403, "host") };

@@ -34,10 +34,6 @@ async function isFile(path: string): Promise<boolean> {
   }
 }
 
-/**
- * Why nothing can be written into `folder`, looking at it or, when it is not there yet, at the
- * nearest folder above it that is: the one the folder would be made in.
- */
 async function unwritable(folder: string): Promise<string | undefined> {
   for (let at = resolve(folder); ; at = dirname(at)) {
     try {

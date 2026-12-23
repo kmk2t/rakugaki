@@ -78,7 +78,6 @@ export function appOptions(
     lineWidth: thin,
     layers: false,
     export: false,
-    // The CLI takes no <image>: a picture put in here could never be sent.
     insertImage: false,
     shortcuts: "window",
     theme: "light",
