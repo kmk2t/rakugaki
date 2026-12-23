@@ -3,7 +3,7 @@ import { type DrawingTools, registerDrawingTools } from "path2draw/agent";
 import { type DrawingApp, type DrawingAppOptions, mountDrawingApp } from "path2draw/ui";
 import { beyondPage, MAX_INFINITE_PNG_SIDE, PAGE_LANDSCAPE, pageOf } from "../paper.ts";
 import { type AgentTool, startAgent } from "./agent.ts";
-import { appOptions, imageScale, paperScale } from "./options.ts";
+import { appOptions, HANDLED, HANDLED_STYLE, imageScale, paperScale } from "./options.ts";
 import { pickLang, TEXT, type Text } from "./text.ts";
 
 const SEND_TIMEOUT_MS = 20_000;
@@ -179,6 +179,18 @@ function keptDrawing(): { opened: string; drawing: DrawingData } | undefined {
   try {
     const kept: unknown = JSON.parse(sessionStorage.getItem(STORE_KEY) ?? "null");
     if (isRecord(kept) && typeof kept.opened === "string" && isRecord(kept.drawing)) {
+      const { shapes } = kept.drawing;
+      if (
+        isRecord(shapes) &&
+        Object.values(shapes).some(
+          (shape) =>
+            isRecord(shape) &&
+            (refusedField(shape, HANDLED) || refusedField(shape.style, HANDLED_STYLE)),
+        )
+      ) {
+        forgetDrawing();
+        return undefined;
+      }
       return { opened: kept.opened, drawing: kept.drawing as unknown as DrawingData };
     }
   } catch {}
@@ -574,7 +586,9 @@ function agentDrawingTools(): AgentTool[] {
       if (locked() && !info.annotations.readOnlyHint) {
         return { error: "The person has sent the drawing or is sending it; it cannot change now" };
       }
-      return tools.call(info.name, input);
+      return info.name === "path2draw_edit_shapes"
+        ? editShapes(tools, input)
+        : tools.call(info.name, input);
     },
   }));
 }
@@ -582,9 +596,36 @@ function agentDrawingTools(): AgentTool[] {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
+function refusedField(
+  value: unknown,
+  fields: Readonly<Record<string, "kept" | "refused">>,
+): string | undefined {
+  if (!isRecord(value)) return undefined;
+  return Object.keys(value).find((key) => fields[key] === "refused");
+}
+
+function editShapes(tools: DrawingTools, input: unknown): unknown {
+  if (isRecord(input)) {
+    for (const list of ["add", "change"] as const) {
+      const items: unknown = input[list];
+      if (!Array.isArray(items)) continue;
+      for (const [index, item] of items.entries()) {
+        const field = isRecord(item) && refusedField(item.style, HANDLED_STYLE);
+        if (field) {
+          const path = `${list}[${index}].style.${field}`;
+          const message = "unknown property";
+          return { error: `${path}: ${message}`, issues: [{ path, message }] };
+        }
+      }
+    }
+  }
+  return tools.call("path2draw_edit_shapes", input);
+}
+
 /** `restart` makes the app again, so that the undo history starts with the draft in it */
 async function placeDraft(draft: unknown, restart: () => void): Promise<void> {
-  const error = errorOf(await drawingTools?.call("path2draw_edit_shapes", draft));
+  if (!drawingTools) return;
+  const error = errorOf(await editShapes(drawingTools, draft));
   if (error !== undefined) {
     showAgentNote(text.draftFailed.replace("{reason}", error), "alert");
     return;

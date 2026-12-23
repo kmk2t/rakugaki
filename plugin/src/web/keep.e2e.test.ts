@@ -100,6 +100,27 @@ describe("a reload of the page", () => {
     expect(darkPixels(writtenIn(cli.out, "png"))).toBeGreaterThan(100);
   });
 
+  it("does not restore a shape with motion", async () => {
+    const cli = await start();
+    const page = await open(cli);
+    await draw(page);
+    const key = `rakugaki:${new URL(cli.url).searchParams.get("t")}`;
+    await page.waitForFunction((key) => {
+      const saved = sessionStorage.getItem(key);
+      return saved !== null && Object.keys(JSON.parse(saved).drawing.shapes).length === 1;
+    }, key);
+    await page.addInitScript((key) => {
+      const kept = JSON.parse(sessionStorage.getItem(key) ?? "null");
+      const [id] = Object.keys(kept.drawing.shapes);
+      if (!id) throw new Error("No shape was saved");
+      kept.drawing.shapes[id].motion = { type: "move", x: 40, y: 0, duration: 1 };
+      sessionStorage.setItem(key, JSON.stringify(kept));
+    }, key);
+    await page.reload();
+    await strokesAre(page, 0);
+    expect(await page.getByRole("button", { name: "Undo" }).isDisabled()).toBe(true);
+  });
+
   it("keeps the draft with what was drawn on it, and does not place the draft again", async () => {
     const cli = await start("--draft", await draft());
     const page = await open(cli, 1);

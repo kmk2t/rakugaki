@@ -20,7 +20,7 @@
         "@types/node": "26.6.12",
         "@vitest/browser-playwright": "5.1.2",
         "knip": "6.56.0",
-        "path2draw": "0.0.16",
+        "path2draw": "0.0.20",
         "playwright": "1.66.0",
         "tsdown": "0.23.10",
         "typescript": "7.0.2",
@@ -348,7 +348,7 @@
 
     "parse-standard-args": ["parse-standard-args@0.3.0", "", { "dependencies": { "@standard-schema/spec": "^1.1.0" }, "peerDependencies": { "@clack/prompts": ">=0.11" }, "optionalPeers": ["@clack/prompts"] }, "sha512-SH663jox6V7vxSZgroZJw9DgvSbcNHWOnjHjgvsPyj0/+OIbFraNJyDQbA+ATaAUIi0OGAmV27bIGUgcAEM41g=="],
 
-    "path2draw": ["path2draw@0.0.16", "", {}, "sha512-GM4YOpcQ83CBCjFBxy4rZ7Bw5Y1XHNL2seC2OaP3nWzELyOi7KE1a5owqFFIm9l4s0MdvL5FeOIMvzYuqdsAWA=="],
+    "path2draw": ["path2draw@0.0.20", "", {}, "sha512-L7QtRcO0mmFFuLcN4mmsz8IJpKALtojkP3zQ1T71Gw/GIQHlIN4quUSshQJZ7LhH38pMNx2sXPa1WL2Vd0Hfqg=="],
 
     "pathe": ["pathe@2.0.3", "", {}, "sha512-WUjGcAqP1gQacoQe+OBJsFA7Ld4DyXuUIjZ5cc75cLHvJ7dtNsTugphxIADwspS+AraAUePCKrSVtPLFj/F88w=="],
 
