@@ -29,6 +29,12 @@ function readBody(req: IncomingMessage, maxBodyBytes: number): Promise<Uint8Arra
   });
 }
 
+/** Throws away the rest of the body, and closes the connection soon if it keeps coming */
+function drop(req: IncomingMessage): void {
+  req.resume();
+  setTimeout(() => req.destroy(), 2000).unref();
+}
+
 /** `makeHandler` gets the real port (needed for the Host check). Resolves once listening. */
 export async function startServer(
   listen: { bind: string; port: number; maxBodyBytes?: number },
@@ -44,26 +50,31 @@ export async function startServer(
         for (const [k, v] of Object.entries(req.headers)) {
           headers[k] = Array.isArray(v) ? v.join(",") : v;
         }
+        const head = {
+          method: req.method ?? "GET",
+          url: req.url ?? "/",
+          remoteAddress: req.socket.remoteAddress,
+          headers,
+        };
+        const refused = req.method === "POST" ? handler.refuse(head) : undefined;
+        if (refused) {
+          res.writeHead(refused.status, { ...refused.headers, connection: "close" });
+          res.end(refused.body);
+          drop(req);
+          return;
+        }
         const body = req.method === "POST" ? await readBody(req, maxBodyBytes) : new Uint8Array();
         const gone = new AbortController();
         res.on("close", () => {
           if (!res.writableFinished) gone.abort();
         });
-        const out = await handler.handle({
-          method: req.method ?? "GET",
-          url: req.url ?? "/",
-          remoteAddress: req.socket.remoteAddress,
-          signal: gone.signal,
-          headers,
-          body,
-        });
+        const out = await handler.handle({ ...head, signal: gone.signal, body });
         res.writeHead(out.status, out.headers).end(out.body);
       } catch (e) {
         if (e instanceof TooLarge) {
           res.writeHead(413, { "content-type": "text/plain" });
           res.end("too large");
-          req.resume();
-          setTimeout(() => req.destroy(), 2000).unref();
+          drop(req);
         } else {
           res.writeHead(400).end();
         }

@@ -20,7 +20,7 @@ function startCli(env) {
   const work = join(tmpdir(), `rakugaki-shots-${Date.now()}`);
   const child = spawn(
     process.execPath,
-    [join(root, "plugin/dist/cli.mjs"), "-o", work, "--timeout", "120", "--title", message],
+    [join(root, "plugin/dist/cli.mjs"), "-o", work, "--timeout", "600", "--title", message],
     { stdio: "pipe", env: { ...process.env, ...env } },
   );
   let stderr = "";

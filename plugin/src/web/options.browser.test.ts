@@ -232,3 +232,30 @@ it("on a background picture, offers the same four colors, starts in red, and tak
   expect(svg).toContain('stroke="#ff8800"');
   expect(validateSvg(svg, { width: 800, height: 600 })).toEqual({ ok: true, strokes: 2 });
 });
+
+it("lines, boxes, texts, dashes and see-through shapes are taken by the CLI, also in groups", () => {
+  const { app } = mount();
+  const style = { strokeStyle: "#111111", lineWidth: 5, lineDash: [8, 4], lineDashOffset: 2 };
+  app.drawing.update([
+    { id: "line", d: "M 10 10 L 200 10", style },
+    { id: "box", d: "M 10 40 H 200 V 100 H 10 Z", style: { ...style, globalAlpha: 0.5 } },
+    { id: "fill", d: "M 10 120 H 90 V 180 Z", style: { fillStyle: "#c81e1e" } },
+    {
+      id: "words",
+      d: "M 10 200 H 90 V 224 H 10 Z",
+      text: { value: "a & b", size: 20, family: "sans-serif" },
+      style: { fillStyle: "#111111" },
+    },
+  ]);
+  const svg = app.drawing.toSVG();
+  const size = { width: 800, height: 600 };
+  expect(validateSvg(svg, size)).toEqual({ ok: true, strokes: 4 });
+  const grouped = svg.replace(/(<svg[^>]*>)([\s\S]*)(<\/svg>)/, "$1<g><g>$2</g></g>$3");
+  expect(grouped).not.toBe(svg);
+  expect(validateSvg(grouped, size)).toEqual({ ok: true, strokes: 4 });
+});
+
+it("offers no way to put a picture in the drawing, which the CLI would refuse", () => {
+  const { host } = mount();
+  expect(host.querySelector('input[type="file"]')).toBeNull();
+});

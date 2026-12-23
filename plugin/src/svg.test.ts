@@ -24,7 +24,13 @@ const rejected: [string, string][] = [
   ["image element", wrap('<image href="http://x/y.png" width="1" height="1"/>')],
   ["use element", wrap('<use href="#a"/>')],
   ["foreignObject", wrap("<foreignObject><div/></foreignObject>")],
-  ["g element", wrap(`<g>${goodPath}</g>`)],
+  ["g with an attribute", wrap(`<g id="a">${goodPath}</g>`)],
+  ["g with a transform", wrap(`<g transform="matrix(1 0 0 1 5 5)">${goodPath}</g>`)],
+  ["self-closing g", wrap("<g/>")],
+  ["unclosed g", wrap(`<g>${goodPath}`)],
+  ["g closed twice", wrap(`<g>${goodPath}</g></g>`)],
+  ["image in a g", wrap('<g><image href="data:," width="1" height="1"/></g>')],
+  ["script in a g", wrap("<g><script/></g>")],
   ["style element", wrap("<style>*{}</style>")],
   ["nested path content", wrap('<path d="M0 0"></path>')],
   ["onload on svg", wrap("", 'width="10" height="10" onload="x()"')],
@@ -69,6 +75,12 @@ const rejected: [string, string][] = [
   ["root self-closed", '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>'],
   ["rect with rx", wrap('<rect width="1" height="1" rx="1"/>')],
 ];
+
+it("accepts groups without attributes, nested, and counts the shapes in them", () => {
+  const words = '<text font-size="20"><tspan x="0" y="1">a</tspan></text>';
+  const svg = wrap(`<g>${goodPath}<g>${goodPath}${words}</g></g>${goodPath}<g></g>`);
+  expect(validateSvg(svg)).toEqual({ ok: true, strokes: 4 });
+});
 
 it.each(rejected)("rejects %s", (_name, svg) => {
   expect(validateSvg(svg).ok).toBe(false);

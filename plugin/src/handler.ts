@@ -47,7 +47,11 @@ export interface HandlerOptions {
   agentStaleMs?: number;
 }
 
+export type Head = Pick<Req, "method" | "url" | "headers" | "remoteAddress">;
+
 export interface Handler {
+  /** The answer to a request that is refused whatever its body holds, so that it is not read */
+  refuse(head: Head): Res | undefined;
   handle(req: Req): Promise<Res>;
   end(): void;
 }
@@ -82,6 +86,7 @@ const PAGE_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const LOCAL_HOST = /^(localhost|127\.0\.0\.1):\d+$/;
 const LOOPBACK = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
 export const SNAPSHOT_TOOL = "rakugaki_snapshot";
+const PAGE_PATHS = ["/done", "/cancel", "/agent/result"];
 
 function parseJson(body: Uint8Array): { value: unknown } | undefined {
   try {
@@ -125,10 +130,36 @@ export function createHandler(options: HandlerOptions): Handler {
     }
   }
 
-  async function agentCall(req: Req, host: string, tokenOk: boolean): Promise<Res> {
-    const local = LOCAL_HOST.test(host) && LOOPBACK.has(req.remoteAddress ?? "");
-    if (!local || req.headers.origin !== undefined) return text(403, "this computer only");
-    if (!tokenOk) return text(403, "token");
+  /** Checks all but the body: the Host, the path, where the request comes from and the token */
+  function screen(head: Head): { res: Res } | { url: URL; host: string } {
+    const host = (head.headers.host ?? "").toLowerCase();
+    if (!options.allowedHosts.includes(host)) return { res: text(403, "host") };
+    let url: URL;
+    try {
+      url = new URL(head.url, `http://${host}`);
+    } catch {
+      return { res: text(404) };
+    }
+    const tokenOk = tokenMatches(url.searchParams.get("t"), options.token);
+    const { origin } = head.headers;
+    if (head.method === "GET") {
+      if (!tokenOk) return { res: text(404) };
+    } else if (head.method === "POST" && url.pathname === "/agent/call") {
+      const local = LOCAL_HOST.test(host) && LOOPBACK.has(head.remoteAddress ?? "");
+      if (!local || origin !== undefined) return { res: text(403, "this computer only") };
+      if (!tokenOk) return { res: text(403, "token") };
+    } else if (head.method === "POST" && PAGE_PATHS.includes(url.pathname)) {
+      if (origin !== undefined && origin.toLowerCase() !== `http://${host}`) {
+        return { res: text(403, "origin") };
+      }
+      if (!tokenOk) return { res: text(403, "token") };
+    } else {
+      return { res: text(404) };
+    }
+    return { url, host };
+  }
+
+  async function agentCall(req: Req): Promise<Res> {
     const parsed = parseJson(req.body);
     if (!parsed) return text(400, "json");
     const request = relayRequestOf(parsed.value);
@@ -155,20 +186,16 @@ export function createHandler(options: HandlerOptions): Handler {
 
   return {
     end: () => relay.end(),
+    refuse(head) {
+      const screened = screen(head);
+      return "res" in screened ? screened.res : undefined;
+    },
     async handle(req) {
-      const host = (req.headers.host ?? "").toLowerCase();
-      if (!options.allowedHosts.includes(host)) return text(403, "host");
-
-      let url: URL;
-      try {
-        url = new URL(req.url, `http://${host}`);
-      } catch {
-        return text(404);
-      }
-      const tokenOk = tokenMatches(url.searchParams.get("t"), options.token);
+      const screened = screen(req);
+      if ("res" in screened) return screened.res;
+      const { url, host } = screened;
 
       if (req.method === "GET") {
-        if (!tokenOk) return text(404);
         if (url.pathname === "/") {
           return {
             status: 200,
@@ -211,16 +238,7 @@ export function createHandler(options: HandlerOptions): Handler {
         return text(404);
       }
 
-      if (req.method === "POST" && url.pathname === "/agent/call") {
-        return agentCall(req, host, tokenOk);
-      }
-      const pagePaths = ["/done", "/cancel", "/agent/result"];
-      if (req.method !== "POST" || !pagePaths.includes(url.pathname)) return text(404);
-      const origin = req.headers.origin;
-      if (origin !== undefined && origin.toLowerCase() !== `http://${host}`) {
-        return text(403, "origin");
-      }
-      if (!tokenOk) return text(403, "token");
+      if (url.pathname === "/agent/call") return agentCall(req);
       if (url.pathname === "/agent/result") return agentResult(req, url);
       if (accepted) return text(409, "already");
       if (url.pathname === "/cancel") {

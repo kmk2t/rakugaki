@@ -1,5 +1,6 @@
-import { stat } from "node:fs/promises";
+import { access, constants, stat } from "node:fs/promises";
 import { networkInterfaces } from "node:os";
+import { dirname, resolve } from "node:path";
 import { parseArgs } from "./args.ts";
 import { runCall } from "./call.ts";
 import { DraftError, readDraft } from "./draft.ts";
@@ -33,6 +34,24 @@ async function isFile(path: string): Promise<boolean> {
   }
 }
 
+/**
+ * Why nothing can be written into `folder`, looking at it or, when it is not there yet, at the
+ * nearest folder above it that is: the one the folder would be made in.
+ */
+async function unwritable(folder: string): Promise<string | undefined> {
+  for (let at = resolve(folder); ; at = dirname(at)) {
+    try {
+      if (!(await stat(at)).isDirectory()) return `${at} is not a folder`;
+      await access(at, constants.W_OK | constants.X_OK);
+      return undefined;
+    } catch (e) {
+      const { code, message } = e as NodeJS.ErrnoException;
+      const missing = code === "ENOENT" || code === "ENOTDIR";
+      if (!missing || at === dirname(at)) return message;
+    }
+  }
+}
+
 export function lanAddresses(): string[] {
   const found: string[] = [];
   for (const list of Object.values(networkInterfaces())) {
@@ -63,6 +82,11 @@ export async function main(argv: readonly string[], io: CliIO): Promise<number> 
   const out = options.out ?? ".";
   if (await isFile(out)) {
     io.stderr(`-o ${out} is a file, not a folder\n`);
+    return 2;
+  }
+  const reason = await unwritable(out);
+  if (reason !== undefined) {
+    io.stderr(`-o ${out} cannot be written: ${reason}\n`);
     return 2;
   }
 

@@ -36,9 +36,13 @@ it.skipIf(!hasLan)(
     const cli = join(root, "bin/rakugaki");
     if (!existsSync(join(root, "dist/cli.mjs"))) throw new Error("run `bun run build` first");
     const out = await mkdtemp(join(tmpdir(), "rakugaki-e2e-lan-"));
-    const child = spawn(process.execPath, [cli, "--format", "both", "-o", out, "--timeout", "60"], {
-      stdio: "pipe",
-    });
+    const child = spawn(
+      process.execPath,
+      [cli, "--format", "both", "-o", out, "--timeout", "600"],
+      {
+        stdio: "pipe",
+      },
+    );
     let stderr = "";
     const urls = await new Promise<{ url: string; lanUrl: string }>((resolve, reject) => {
       child.stderr.on("data", (d) => {

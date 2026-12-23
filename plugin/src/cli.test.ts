@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { mkdtemp, realpath, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, realpath, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -159,6 +159,26 @@ describe("--format, -o and --title", () => {
     expect(await main(["-o", join(dir, "file")], io)).toBe(2);
     expect(out).toEqual([]);
     expect(err.join("")).toBe(`-o ${join(dir, "file")} is a file, not a folder\n`);
+  });
+
+  // root writes anywhere, so there is nothing to refuse
+  it.skipIf(process.getuid?.() === 0).each([
+    ["a read-only folder", (dir: string) => dir],
+    ["a folder to be made in a read-only one", (dir: string) => join(dir, "new", "deeper")],
+    ["a folder below a file", (dir: string) => join(dir, "file", "sub")],
+  ])("exits 2 before it gives a URL when -o is %s", async (name, folder) => {
+    const dir = await mkdtemp(join(tmpdir(), "rakugaki-test-"));
+    await writeFile(join(dir, "file"), "");
+    if (!name.includes("below a file")) await chmod(dir, 0o500);
+    const { io, out, err } = makeIO();
+    try {
+      expect(await main(["-o", folder(dir), "--timeout", "2"], io)).toBe(2);
+    } finally {
+      await chmod(dir, 0o700);
+    }
+    expect(out).toEqual([]);
+    expect(err.join("")).toMatch(/^-o .+ cannot be written: .+\n$/);
+    expect(err.join("")).not.toContain("url=");
   });
 
   it.each([
@@ -381,9 +401,15 @@ it("the exit code table in --help matches every code the CLI returns", async () 
     return done;
   };
 
+  const taken = join(dir, "taken");
   const actual = {
     0: (await run(["-o", dir], async (u) => void (await post(u)))).code,
-    1: (await run(["-o", "/dev/null/x"], async (u) => void (await post(u)))).code,
+    1: (
+      await run(["-o", taken], async (u) => {
+        await writeFile(taken, "");
+        await post(u);
+      })
+    ).code,
     2: (await run(["--nope"])).code,
     3: (await run([], cancel)).code,
     124: (await run(["--timeout", "1"])).code,
@@ -424,10 +450,13 @@ it.each([
   expect(err.join("")).toBe(`${message}\n\n${USAGE}`);
 });
 
-it("exits 1 when the output folder cannot be written", async () => {
+it("exits 1 when the output folder cannot be written any more at Done", async () => {
+  const folder = join(await mkdtemp(join(tmpdir(), "rakugaki-test-")), "out");
   const { io, url, err } = makeIO();
-  const done = main(["-o", "/dev/null/x"], io);
-  const res = await post(await url);
+  const done = main(["-o", folder], io);
+  const address = await url;
+  await writeFile(folder, "");
+  const res = await post(address);
   expect(res.status).toBe(500);
   expect(await done).toBe(1);
   expect(err.join("")).toContain("Failed");

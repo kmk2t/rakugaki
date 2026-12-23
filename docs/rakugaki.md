@@ -25,6 +25,12 @@ The command prints one `url=`. Open that URL on your phone (tap it, or paste it)
 
 After **Done**, **Cancel** or the timeout, the command stops at once, and a second later the page closes itself if the browser allows it, as in the tab that `--open` opens. Browsers often keep a page open when it was opened in a tab you were already using; then the page says that you can close it.
 
+While the page is open, it keeps your drawing from getting lost:
+
+- **A reload goes on from your drawing.** The page keeps it in the tab (`sessionStorage`), so a reload, also the one a phone does after dropping a tab in the background, shows what you drew. Undo starts again from there. Closing the tab, or opening the URL in another one, does not carry the drawing over.
+- **It tells you before the time is up**, at 2 minutes and at 30 seconds left.
+- **Cancel asks first** when the drawing has changed since the page opened.
+
 ```sh
 rakugaki --title "Sketch the dashboard layout"
 ```
@@ -76,7 +82,7 @@ rakugaki --draft draft.json --timeout 1800 --title "Draft of the login screen"
 - **The file is the input of `path2draw_edit_shapes`.** A shape is a `rect`, an `ellipse`, a `line`, a `polyline` or SVG path data, in drawing units (x to the right and y down; on the infinite canvas, from the top-left corner of the first view, and about 1280×960 fits a computer screen; with `--size`, from the top-left corner of the paper). An `id` names a shape for later calls. A draft has no text: the ids name the parts. Without a `style`, a shape is drawn with the pen the person starts with (black and thin; red on a `--background` picture; the thin line is wider on a larger paper), and a `style` without a `lineWidth` gets the width of that pen. Up to 100 items in each of `add`, `change` and `remove`, and up to 1000 points in a `polyline`.
 - **It is checked twice.** When the command starts, it checks that the file can be read, is a JSON object and is at most 5 MB (exit code 2 otherwise, with one line on standard error). When the page opens, it checks the shapes as the tool does: if one is wrong, it places none of them and says why at the top of the page, and the person can still draw.
 - **Undo does not remove the draft.** The history starts with the draft on the page; **Undo** takes back only what the person and the agent did after it.
-- **Each page places it.** A page opened later (on the phone after this computer) starts from the draft too, not from what was drawn on the other page.
+- **Each page places it.** A page opened later (on the phone after this computer) starts from the draft too, not from what was drawn on the other page. A reload in the same tab goes on from what was drawn there.
 - **With `--background`**, the draft is drawn on the picture, in its pixels.
 - **Give it time.** The command still stops after `--timeout` (600 seconds by default). For a talk in the chat, pass a longer one, such as `--timeout 1800` (30 minutes).
 
@@ -114,7 +120,7 @@ rakugaki [options]
 
 - **Never replaced.** When a file of that name is already there, `-2`, `-3`, ... is added: `20261213-071530-login-2.png`. With `--format both` the PNG and the SVG get the same number, and the number is picked so that neither name is taken (a PNG and an SVG of the same name are always from the same drawing). `png=` and `svg=` print the names that were written.
 - **What the title becomes.** The page shows the title as it is; only the file name is changed. Letters and digits of any language (Japanese stays as it is), `-`, `_` and `.` are kept. Every other character (spaces, `/`, `\`, control characters, `: * ? " < > |`, punctuation, emoji) becomes `-`, and a run of them becomes one `-`. `-` and `.` are trimmed from both ends, a trailing `.png` or `.svg` is dropped, and the title part is cut to 120 bytes of UTF-8 (40 Japanese characters). A title with nothing left becomes `drawing`.
-- **`-o` is a folder.** The file name always comes from `--title`. A value that ends with `.png` or `.svg`, or a path to a file that is not a folder, is exit code 2.
+- **`-o` is a folder.** The file name always comes from `--title`. A value that ends with `.png` or `.svg`, a path to a file that is not a folder, or a folder that cannot be written is exit code 2, before a URL is given.
 
 **Options that were removed.** Giving one exits with code 2 and says what to use instead:
 
@@ -150,14 +156,14 @@ The PNG is for looking at. The SVG has one `<path>` per stroke, with coordinates
 
 <!-- generated:exit-codes -->
 
-| Code | Meaning                                               |
-| ---- | ----------------------------------------------------- |
-| 0    | A drawing was received.                               |
-| 1    | Failed (port in use, cannot write, invalid SVG, ...). |
-| 2    | Bad arguments.                                        |
-| 3    | The user pressed **Cancel**.                          |
-| 124  | Timed out; nothing was saved.                         |
-| 130  | Interrupted (SIGINT or SIGTERM).                      |
+| Code | Meaning                                  |
+| ---- | ---------------------------------------- |
+| 0    | A drawing was received.                  |
+| 1    | Failed (port in use, cannot write, ...). |
+| 2    | Bad arguments.                           |
+| 3    | The user pressed **Cancel**.             |
+| 124  | Timed out; nothing was saved.            |
+| 130  | Interrupted (SIGINT or SIGTERM).         |
 
 <!-- /generated:exit-codes -->
 
