@@ -234,4 +234,4 @@ To report a security problem, see [SECURITY.md](../SECURITY.md).
   4. `url=` shows an address the phone can reach. With a VPN or several network adapters the automatically chosen address can be wrong; set the right one in the environment variable `RAKUGAKI_LAN_ADDRESS` (for example `RAKUGAKI_LAN_ADDRESS=192.168.0.12 rakugaki`); the command then prints it in `url=` and accepts requests for it.
 - **It timed out (exit code 124).** Nothing was sent. If standard error has `snapshot=`, that PNG is the drawing as the page last had it, and you can use it. Otherwise nothing was saved. Run it again, or give it more time with `--timeout`.
 - **The port is in use (exit code 1).** Leave out `--port` to use a free port, or pick another one.
-- **`--open` does nothing.** The command prints the URL anyway; open it by hand.
+- **`--open` does nothing.** When the command that opens the browser fails, rakugaki says `Could not open the browser`. With or without that line, the URL is printed, so open it by hand.
