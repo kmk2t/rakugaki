@@ -6,6 +6,8 @@ The package is 0.x, so the options and the output of the command may change in a
 
 ## [Unreleased]
 
+## [0.0.8] - 2026-12-23
+
 The drawing page uses path2draw 0.0.15, which changes how the page looks.
 
 - The drawing takes more of the page: the tools are in one row at the bottom, and the other buttons lie over the drawing. **Clear** is now at the end of the menu of the erasers, the zoom is one button that opens **−**, **100%**, **+** and **Show everything**, and some buttons have plainer words.
