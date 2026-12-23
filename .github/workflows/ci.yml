@@ -41,7 +41,7 @@ jobs:
           fi
           files=$(gh api --paginate "repos/$REPO/pulls/$NUMBER/files" --jq '.[] | .filename, (.previous_filename // empty)')
           if [ "$AUTHOR" = "dependabot[bot]" ] && [ -n "$files" ] && ! grep -v -E "$DEPS" <<< "$files" > /dev/null; then
-            echo "An update of Dependabot of the dependencies only: only the licenses are checked"
+            echo "An update of Dependabot of the dependencies only: the licenses, the types and the seam with path2draw are checked"
             echo "checks=licenses" >> "$GITHUB_OUTPUT"
           else
             echo "checks=all" >> "$GITHUB_OUTPUT"
@@ -55,7 +55,7 @@ jobs:
           check-latest: true
       - uses: ./.github/actions/setup-bun
       - if: steps.changes.outputs.checks != 'all'
-        run: bun run --cwd plugin licenses:check
+        run: bun run --cwd plugin check:deps
       - if: steps.changes.outputs.checks == 'all'
         run: bun run check
 

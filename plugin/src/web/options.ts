@@ -1,7 +1,28 @@
-import { eraserTool, textTool } from "path2draw";
+import { eraserTool, type ShapeData, type ShapeText, textTool } from "path2draw";
 import type { DrawingAppOptions } from "path2draw/ui";
 import { PAGE_LANDSCAPE, pageOf } from "../paper.ts";
 import type { Lang, Text } from "./text.ts";
+
+type Handling = "kept" | "refused";
+
+export const HANDLED = {
+  id: "kept",
+  z: "kept",
+  d: "kept",
+  style: "kept",
+  transform: "kept",
+  // left out of the SVG
+  hidden: "kept",
+  locked: "kept",
+  text: "kept",
+  image: "refused",
+} as const satisfies Record<keyof ShapeData, Handling>;
+
+export const HANDLED_TEXT = {
+  value: "kept",
+  size: "kept",
+  family: "kept",
+} as const satisfies Record<keyof ShapeText, Handling>;
 
 const ERASER_RADIUS = 20;
 const ERASER_RADIUS_TOUCH = 44;
