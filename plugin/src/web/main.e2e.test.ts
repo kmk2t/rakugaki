@@ -1189,6 +1189,77 @@ describe("the agent edits the page", () => {
     expect(cli.stdout()).toContain("strokes=3\n");
   });
 
+  it.each(Object.entries(profiles))(
+    "sends a shape the person rotated with the handle, also after a reload, on %s",
+    async (name, profile) => {
+      const cli = await startCli(
+        "--draft",
+        await draftFile({
+          add: [
+            {
+              id: "bar",
+              rect: { x: 100, y: 300, width: 600, height: 40 },
+              style: { fillStyle: "#111111", strokeStyle: "#111111", lineWidth: 2 },
+            },
+          ],
+        }),
+      );
+      cleanup.push(() => void cli.child.kill("SIGKILL"));
+      const s = await openScreen(browser, cli, { ...profile, locale: "en-US" }, 1);
+      cleanup.push(() => s.context.close());
+      const { page } = s;
+
+      const view = (await readDrawing(cli)) as DrawingState & { x: number; y: number };
+      const canvas = (await canvasOf(page).boundingBox()) as Box;
+      const at = (x: number, y: number): Point => [
+        canvas.x + ((x - view.x) * canvas.width) / view.width,
+        canvas.y + ((y - view.y) * canvas.height) / view.height,
+      ];
+      await s.press("Move", "radio");
+      if (name === "mobile") await page.touchscreen.tap(...at(400, 320));
+      else await page.mouse.click(...at(400, 320));
+      expect((await readDrawing(cli)).selectedIds).toEqual(["bar"]);
+
+      // The round handle is 24 CSS pixels above the frame
+      const [centerX, top] = at(400, 299);
+      const [, centerY] = at(400, 320);
+      const from: Point = [centerX, top - 24];
+      const to: Point = [centerX + (centerY - from[1]), centerY];
+      if (name === "mobile") {
+        await s.touchGesture([from], [to]);
+      } else {
+        await page.mouse.move(...from);
+        await page.mouse.down();
+        await page.mouse.move(...to, { steps: 8 });
+        await page.mouse.up();
+      }
+      await shot(page, `${name}-rotated-en`);
+      const turned = boundsOf(await readDrawing(cli), "bar") as Bounds;
+      expect(turned.width).toBeLessThan(80);
+      expect(turned.height).toBeGreaterThan(580);
+
+      await page.reload();
+      await page.waitForFunction(() => document.body.dataset.strokes === "1");
+      await s.press("Done");
+      await waitForStatus(page, "Sent");
+      expect(await cli.exit).toBe(0);
+
+      const svg = readFileSync(writtenIn(cli.out, "svg"), "utf8");
+      const matrix = /transform="matrix\(([^)]+)\)"/.exec(svg)?.[1]?.split(/[\s,]+/) ?? [];
+      const [a, b] = matrix.map(Number);
+      expect(Math.abs(a as number)).toBeLessThan(0.05);
+      expect(b).toBeGreaterThan(0.99);
+
+      const png = decodePng(readFileSync(writtenIn(cli.out, "png")));
+      expect(png.width).toBeLessThan(120);
+      expect(png.height).toBeGreaterThan(600);
+      for (const y of [30, png.height - 30]) {
+        const i = (y * png.width + Math.floor(png.width / 2)) * 4;
+        expect([png.data[i], png.data[i + 3]], `row ${y}`).toEqual([0x11, 255]);
+      }
+    },
+  );
+
   it("lists the tools of path2draw, and gives an error as JSON with exit code 0 for a wrong call", async () => {
     const cli = await startCli();
     cleanup.push(() => void cli.child.kill("SIGKILL"));
