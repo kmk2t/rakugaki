@@ -165,8 +165,8 @@ export const EXIT_CODES: readonly ExitCodeText[] = [
     code: 124,
     help: "timed out",
     readme: {
-      en: "Timed out; nothing was saved.",
-      ja: "時間切れ。何も保存していない。",
+      en: "Timed out; nothing was sent. A drawing in progress is saved as a snapshot (`snapshot=` on standard error).",
+      ja: "時間切れ。絵は送られていない。描きかけがあれば snapshot として保存する（標準エラーの `snapshot=`）。",
     },
   },
   {

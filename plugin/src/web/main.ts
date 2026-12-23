@@ -65,7 +65,9 @@ function syncUi(): void {
         : state === "cancelled"
           ? text.cancelled
           : state === "expired"
-            ? text.expired
+            ? commandHasDrawing
+              ? text.expiredKept
+              : text.expired
             : state === "unsaved"
               ? text.unsaved
               : note;
@@ -113,6 +115,7 @@ function setState(next: State): void {
   // (a URL opened in a new tab from outside, as --open does). Elsewhere this does nothing and the status stays.
   if (ended()) forgetDrawing();
   if (ended() && next !== "unsaved") setTimeout(() => window.close(), CLOSE_DELAY_MS);
+  if (next === "failed") leaveSoon();
 }
 
 function watchDeadline(timeLeftMs: number): void {
@@ -127,6 +130,10 @@ function watchDeadline(timeLeftMs: number): void {
     if (left <= 0) {
       expire();
       return;
+    }
+    if (left <= 30_000 && !lastSeconds) {
+      lastSeconds = true;
+      void leaveDrawing();
     }
     const note = left <= 30_000 ? text.timeLeft30 : left <= 120_000 ? text.timeLeft2 : "";
     if (note === deadlineNote) return;
@@ -178,9 +185,64 @@ function keptDrawing(): { opened: string; drawing: DrawingData } | undefined {
   return undefined;
 }
 
-window.addEventListener("pagehide", saveDrawing);
+const LEAVE_DELAY_MS = 1_000;
+let lastSeconds = false;
+/** The drawing that the command was last told of; undefined when that is not known */
+let leftDrawing: string | undefined;
+let commandHasDrawing = false;
+/** Also true after a request that failed, or a reload: the command may have a drawing from before */
+let commandMayHaveDrawing = false;
+let leaving = false;
+let leaveAgain = false;
+let leaveTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** Leaves the drawing in progress with the command, which saves it only if the time runs out */
+async function leaveDrawing(): Promise<void> {
+  leaveAgain = true;
+  if (leaving) return;
+  leaving = true;
+  while (leaveAgain) {
+    leaveAgain = false;
+    await leaveOnce().catch(() => {});
+  }
+  leaving = false;
+  if (state === "expired") syncUi();
+}
+
+async function leaveOnce(): Promise<void> {
+  if (!app || drawingAtOpen === undefined || locked()) return;
+  const now = drawn();
+  const unchanged = now === drawingAtOpen;
+  if (now === leftDrawing || (unchanged && !commandMayHaveDrawing)) return;
+  const body = unchanged
+    ? {}
+    : { png: await blobToBase64(await renderPng(app.drawing, backgroundImage)) };
+  if (locked()) return;
+  leftDrawing = undefined;
+  commandMayHaveDrawing = true;
+  await post("/unsent", body);
+  leftDrawing = now;
+  commandHasDrawing = !unchanged;
+  commandMayHaveDrawing = commandHasDrawing;
+}
+
+/** Does not start over at each change, so that someone who draws without a pause is not left out */
+function leaveSoon(): void {
+  if (leaveTimer !== undefined || !(lastSeconds || document.visibilityState === "hidden")) return;
+  leaveTimer = setTimeout(() => {
+    leaveTimer = undefined;
+    void leaveDrawing();
+  }, LEAVE_DELAY_MS);
+}
+
+function onHidden(): void {
+  saveDrawing();
+  void leaveDrawing();
+}
+
+window.addEventListener("pagehide", onHidden);
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "hidden") saveDrawing();
+  if (document.visibilityState === "hidden") onHidden();
 });
 
 let answer: ((yes: boolean) => void) | undefined;
@@ -497,6 +559,8 @@ async function start(): Promise<void> {
     if (app) fitAll(app.drawing);
   }
   drawingAtOpen = restored ? kept?.opened : drawn();
+  commandMayHaveDrawing = restored;
+  leaveSoon();
   const snapshot: AgentTool = {
     name: "rakugaki_snapshot",
     description:
@@ -575,6 +639,7 @@ function syncDrawing(): void {
   syncUi();
   clearTimeout(saveTimer);
   saveTimer = setTimeout(saveDrawing, SAVE_DELAY_MS);
+  leaveSoon();
 }
 
 start().catch((e: unknown) => {

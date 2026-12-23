@@ -31,7 +31,7 @@ Reply in the user's language.
 4. **Wait for the process to exit**, then act on the exit code:
    - `0`: received. Standard output has `png=<path>` and `strokes=<n>`. Read the `png` file, say in one short sentence what you understood is drawn, and ask whether that matches what they meant. If you need exact structure or coordinates, run it again with `--format both` and read the `svg=` file too. `strokes=0` means the user pressed Done with a blank canvas; ask whether to try again.
    - `3`: the user cancelled. Do not start it again; continue without a drawing.
-   - `124`: timed out, nothing was saved. Ask whether to start it again.
+   - `124`: timed out; nothing was sent. If standard error has `snapshot=<path>`, that file is the drawing as the page last had it (the user did not press Done): read it, say in one sentence what you see, and ask whether to go on with it or to draw again. Without `snapshot=`, ask whether to start it again.
    - anything else (`1` failed, `2` bad arguments, `130` interrupted): show the standard error output to the user and stop.
 5. **Keep the drawing out of commits.** The files are written to the current folder (a file of the same name is never replaced; `-2` is added). When that folder is a git repository, do not `git add` or commit them unless the user asks, and do not delete them either: they are the user's.
 

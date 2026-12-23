@@ -122,6 +122,13 @@ export async function main(argv: readonly string[], io: CliIO): Promise<number> 
     });
     const now = io.now ?? (() => new Date());
     const snapshots = new Set<Promise<unknown>>();
+    let unsent: Uint8Array | undefined;
+    const writeSnapshot = async (png: Uint8Array): Promise<string> => {
+      const name = `${fileNameOf(options.title, now())}-snapshot`;
+      const { png: path } = await writeOutputs("", png, out, name, "png");
+      if (path === undefined) throw new Error("no PNG was written");
+      return path;
+    };
 
     const offInterrupt = io.onInterrupt?.(() => finish("interrupted"));
     const lan = (io.lanAddresses ?? lanAddresses)();
@@ -159,16 +166,16 @@ export async function main(argv: readonly string[], io: CliIO): Promise<number> 
             }
           },
           async snapshot(png) {
-            const name = `${fileNameOf(options.title, now())}-snapshot`;
-            const write = writeOutputs("", png, out, name, "png");
+            const write = writeSnapshot(png);
             snapshots.add(write);
             try {
-              const { png: path } = await write;
-              if (path === undefined) throw new Error("no PNG was written");
-              return path;
+              return await write;
             } finally {
               snapshots.delete(write);
             }
+          },
+          unsent(png) {
+            unsent = png;
           },
         });
         return handler;
@@ -214,6 +221,18 @@ export async function main(argv: readonly string[], io: CliIO): Promise<number> 
 
     if (outcome === "timeout") {
       io.stderr(`Waited ${options.timeoutSec} seconds; nothing was sent\n`);
+      if (unsent) {
+        try {
+          const path = await writeSnapshot(unsent);
+          io.stderr(
+            `The drawing as the page last had it was saved (the user did not press Done):\nsnapshot=${path}\n`,
+          );
+        } catch (e) {
+          io.stderr(
+            `Could not save the drawing as the page last had it (${e instanceof Error ? e.message : String(e)})\n`,
+          );
+        }
+      }
       return 124;
     }
     if (outcome === "cancelled") {

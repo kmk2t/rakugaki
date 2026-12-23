@@ -6,6 +6,7 @@ The package is 0.x, so the options and the output of the command may change in a
 
 ## [Unreleased]
 
+- When the time runs out, a drawing in progress is no longer lost: the command saves it as `<yyyyMMdd-HHmmss>-<title>-snapshot.png` and prints its path as `snapshot=` on standard error. The exit code is still 124 and standard output is still empty, since the user did not press **Done**. For this, the page hands the drawing to the command when it goes to the background and during the last 30 seconds; on **Done** or **Cancel** the command drops it.
 - A reload of the drawing page (also the one a phone does after dropping a tab in the background) goes on from what you drew, instead of starting over from an empty page or the draft.
 - The page now says when less than 2 minutes and less than 30 seconds are left.
 - **Cancel** asks first when the drawing has changed since the page opened.

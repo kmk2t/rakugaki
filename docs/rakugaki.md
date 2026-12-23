@@ -30,6 +30,7 @@ While the page is open, it keeps your drawing from getting lost:
 - **A reload goes on from your drawing.** The page keeps it in the tab (`sessionStorage`), so a reload, also the one a phone does after dropping a tab in the background, shows what you drew. Undo starts again from there. Closing the tab, or opening the URL in another one, does not carry the drawing over.
 - **It tells you before the time is up**, at 2 minutes and at 30 seconds left.
 - **Cancel asks first** when the drawing has changed since the page opened.
+- **When the time runs out, a drawing in progress is saved** as `<yyyyMMdd-HHmmss>-<title>-snapshot.png`, not as a drawing you sent. For this, the page hands it to the command when the page goes to the background and during the last 30 seconds; what did not reach the command is not saved.
 
 ```sh
 rakugaki --title "Sketch the dashboard layout"
@@ -122,6 +123,14 @@ rakugaki [options]
 - **What the title becomes.** The page shows the title as it is; only the file name is changed. Letters and digits of any language (Japanese stays as it is), `-`, `_` and `.` are kept. Every other character (spaces, `/`, `\`, control characters, `: * ? " < > |`, punctuation, emoji) becomes `-`, and a run of them becomes one `-`. `-` and `.` are trimmed from both ends, a trailing `.png` or `.svg` is dropped, and the title part is cut to 120 bytes of UTF-8 (40 Japanese characters). A title with nothing left becomes `drawing`.
 - **`-o` is a folder.** The file name always comes from `--title`. A value that ends with `.png` or `.svg`, a path to a file that is not a folder, or a folder that cannot be written is exit code 2, before a URL is given.
 
+**When the time runs out.** The exit code is 124 and standard output is empty. If the page had handed over a drawing in progress, it is saved as a PNG in the folder of `-o` (whatever `--format` is), and standard error ends with:
+
+```text
+Waited 600 seconds; nothing was sent
+The drawing as the page last had it was saved (the user did not press Done):
+snapshot=/path/to/app/20261213-071530-login-snapshot.png
+```
+
 **Options that were removed.** Giving one exits with code 2 and says what to use instead:
 
 | Removed                      | Use instead                                                                  |
@@ -156,14 +165,14 @@ The PNG is for looking at. The SVG has one `<path>` per stroke, with coordinates
 
 <!-- generated:exit-codes -->
 
-| Code | Meaning                                  |
-| ---- | ---------------------------------------- |
-| 0    | A drawing was received.                  |
-| 1    | Failed (port in use, cannot write, ...). |
-| 2    | Bad arguments.                           |
-| 3    | The user pressed **Cancel**.             |
-| 124  | Timed out; nothing was saved.            |
-| 130  | Interrupted (SIGINT or SIGTERM).         |
+| Code | Meaning                                                                                                    |
+| ---- | ---------------------------------------------------------------------------------------------------------- |
+| 0    | A drawing was received.                                                                                    |
+| 1    | Failed (port in use, cannot write, ...).                                                                   |
+| 2    | Bad arguments.                                                                                             |
+| 3    | The user pressed **Cancel**.                                                                               |
+| 124  | Timed out; nothing was sent. A drawing in progress is saved as a snapshot (`snapshot=` on standard error). |
+| 130  | Interrupted (SIGINT or SIGTERM).                                                                           |
 
 <!-- /generated:exit-codes -->
 
@@ -205,7 +214,8 @@ rakugaki starts a small web server for as long as the page is open. What it does
 - **Every request needs a secret token.** The URL contains a random 128-bit token (`?t=...`), also on localhost. A request without the right token gets a `404` for the page and a `403` for a drawing. The token exists only in memory and in the printed URL; treat the URL like a password while the page is open. The server also rejects requests whose `Host` or `Origin` header is not its own address, which blocks other web pages from talking to it.
 - **`rakugaki call` works only from this computer.** The server takes a call only from `127.0.0.1` (or `::1`), with `Host` `127.0.0.1` or `localhost`, no `Origin` header (so a web page cannot make one), and the token. Someone on the network who has the URL cannot make calls. But, as with **Done**, they can open the page and answer the calls in place of yours: the agent may then get a drawing that is not the one on your screen.
 - **It accepts a single drawing.** After the first **Done** or **Cancel**, the command saves the files, closes the server and exits. Later requests get `409`, and then nothing is listening.
-- **It stops by itself.** After the timeout (600 seconds by default) the command exits with code 124, and the page says that time is up.
+- **It stops by itself.** After the timeout (600 seconds by default) the command exits with code 124, and the page says that time is up. A drawing in progress that the page had handed over is saved as a snapshot.
+- **A drawing in progress reaches the command before Done.** The page sends it when the page goes to the background and during the last 30 seconds, to the same URL with the same token, not encrypted. The command keeps only the last one, in memory, and writes it to a file only when the time runs out; on **Done** or **Cancel** it is dropped.
 - **It makes no external connections.** The page loads nothing from the internet (its content security policy only allows talking to itself), there is no telemetry, and the command makes no network calls other than serving the page.
 - **The drawing is treated as untrusted input.** The page sends the SVG text and a canvas-rendered PNG. The command accepts the SVG only if it has nothing but `svg`, `rect`, `path`, `text` and `tspan` elements with a short list of allowed attributes (and, in a `tspan`, escaped words), and accepts the PNG only after checking its PNG signature, byte size limit, chunk structure (`IHDR`, `IDAT`, `IEND`), and `IHDR` dimensions against the size of the paper (on the infinite canvas, up to 4000 px a side).
 - **`--background` goes over the network, too.** The picture is served at the same URL, with the same token, so anyone on the same network who knows the URL can see it until the drawing is sent, and it is not encrypted. The command says so when it starts. Do not mark up a private screen on a shared or public Wi-Fi.
@@ -222,6 +232,6 @@ To report a security problem, see [SECURITY.md](../SECURITY.md).
   2. The router does not use **client isolation** (also called AP isolation), which stops devices on the same Wi-Fi from reaching each other.
   3. The computer's **firewall** allows incoming connections for `node`. On macOS, allow it when the prompt appears.
   4. `url=` shows an address the phone can reach. With a VPN or several network adapters the automatically chosen address can be wrong; set the right one in the environment variable `RAKUGAKI_LAN_ADDRESS` (for example `RAKUGAKI_LAN_ADDRESS=192.168.0.12 rakugaki`); the command then prints it in `url=` and accepts requests for it.
-- **It timed out (exit code 124).** Nothing was saved. Run it again, or give it more time with `--timeout`.
+- **It timed out (exit code 124).** Nothing was sent. If standard error has `snapshot=`, that PNG is the drawing as the page last had it, and you can use it. Otherwise nothing was saved. Run it again, or give it more time with `--timeout`.
 - **The port is in use (exit code 1).** Leave out `--port` to use a free port, or pick another one.
 - **`--open` does nothing.** The command prints the URL anyway; open it by hand.
