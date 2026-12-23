@@ -6,6 +6,8 @@ The package is 0.x, so the options and the output of the command may change in a
 
 ## [Unreleased]
 
+## [0.0.10] - 2026-12-24
+
 The drawing page uses path2draw 0.0.20. Very short bends in new pen strokes no longer shoot out to one side.
 
 ## [0.0.9] - 2026-12-23
