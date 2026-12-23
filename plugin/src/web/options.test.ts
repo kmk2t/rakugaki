@@ -38,14 +38,12 @@ const shapeWith = (field: Field): ShapeUpdate => ({
 
 describe("what path2draw writes and the CLI takes", () => {
   it("takes a drawing with every field that is kept", () => {
-    const together = {
-      id: "together",
-      d: SAMPLE.d,
-      style: SAMPLE.style,
-      transform: SAMPLE.transform,
-      text: SAMPLE.text,
-    };
-    const svg = svgInNode(SIZE, [...kept.map(shapeWith), together]);
+    const every = Object.fromEntries(
+      kept.filter((field) => field !== "hidden").map((field) => [field, SAMPLE[field]]),
+    ) as unknown as ShapeUpdate;
+    // two, because path2draw writes a group only around two shapes or more
+    const together = ["together-1", "together-2"].map((id) => ({ ...every, id }));
+    const svg = svgInNode(SIZE, [...kept.map(shapeWith), ...together]);
     expect(svg).toContain('transform="matrix(');
     for (const field of Object.keys(HANDLED_TEXT) as (keyof ShapeText)[]) {
       expect(svg).toContain(String(SAMPLE.text[field]));
@@ -57,7 +55,10 @@ describe("what path2draw writes and the CLI takes", () => {
     "refuses a shape with %s, which the page cannot make",
     (field) => {
       expect(HANDLED[field]).toBe("refused");
-      expect(validateSvg(svgInNode(SIZE, [shapeWith(field)]), SIZE).ok).toBe(false);
+      expect(validateSvg(svgInNode(SIZE, [shapeWith(field)]), SIZE)).toEqual({
+        ok: false,
+        reason: `element <${field}> is not allowed`,
+      });
       expect(SWITCHED_OFF[field](appOptions(TEXT.en, "en", false, "plain"))).toBe(true);
     },
   );

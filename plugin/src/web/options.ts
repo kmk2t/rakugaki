@@ -11,8 +11,7 @@ export const HANDLED = {
   d: "kept",
   style: "kept",
   transform: "kept",
-  // left out of the SVG
-  hidden: "kept",
+  hidden: "kept", // left out of the SVG
   locked: "kept",
   text: "kept",
   image: "refused",
