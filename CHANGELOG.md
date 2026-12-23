@@ -6,6 +6,15 @@ The package is 0.x, so the options and the output of the command may change in a
 
 ## [Unreleased]
 
+The drawing page uses path2draw 0.0.15, which changes how the page looks.
+
+- The drawing takes more of the page: the tools are in one row at the bottom, and the other buttons lie over the drawing. **Clear** is now at the end of the menu of the erasers, the zoom is one button that opens **−**, **100%**, **+** and **Show everything**, and some buttons have plainer words.
+- Selected shapes have a bar beside them, to change their color, duplicate, delete or group them, or to select more.
+- With the text tool, drag to set the size of a text, or use the two buttons beside the text field.
+- The agent can put a text on the page, and make a group of shapes, with `--draft` and `path2draw_edit_shapes`.
+- On the infinite canvas, a draft, or a page opened again, is shown clear of the buttons.
+- The hint on an empty paper that is larger than a phone screen is no longer cut off.
+
 ## [0.0.7] - 2026-12-23
 
 - When the time runs out, a drawing in progress is no longer lost: the command saves it as `<yyyyMMdd-HHmmss>-<title>-snapshot.png` and prints its path as `snapshot=` on standard error. The exit code is still 124 and standard output is still empty, since the user did not press **Done**. For this, the page hands the drawing to the command when it goes to the background and during the last 30 seconds; on **Done** or **Cancel** the command drops it.

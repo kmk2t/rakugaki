@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { svgInNode } from "../testing/node-drawing.ts";
 import { validateSvg } from "./svg.ts";
 
 const wrap = (body: string, attrs = 'width="1280" height="960" viewBox="0 0 1280 960"') =>
@@ -76,9 +77,21 @@ const rejected: [string, string][] = [
   ["rect with rx", wrap('<rect width="1" height="1" rx="1"/>')],
 ];
 
-it("accepts groups without attributes, nested, and counts the shapes in them", () => {
-  const words = '<text font-size="20"><tspan x="0" y="1">a</tspan></text>';
-  const svg = wrap(`<g>${goodPath}<g>${goodPath}${words}</g></g>${goodPath}<g></g>`);
+it("accepts the groups path2draw's toSVG() makes, nested, and counts the shapes in them", () => {
+  const line = { d: "M 0 0 L 9 9", style: { strokeStyle: "#111111" } };
+  const svg = svgInNode({ width: 1280, height: 960 }, [
+    { ...line, id: "outer", groups: ["a"] },
+    { ...line, id: "inner", groups: ["a", "b"] },
+    {
+      id: "words",
+      d: "M0 0H12V25H0Z",
+      style: { fillStyle: "#111111" },
+      text: { value: "a", size: 20, family: "serif" },
+      groups: ["a", "b"],
+    },
+    { ...line, id: "alone" },
+  ]);
+  expect(svg.match(/<g>/g)).toHaveLength(2);
   expect(validateSvg(svg)).toEqual({ ok: true, strokes: 4 });
 });
 

@@ -1,4 +1,4 @@
-import { eraserTool, type ShapeData, type ShapeText, textTool } from "path2draw";
+import { eraserTool, type PathStyle, type ShapeData, type ShapeText, textTool } from "path2draw";
 import type { DrawingAppOptions } from "path2draw/ui";
 import { PAGE_LANDSCAPE, pageOf } from "../paper.ts";
 import type { Lang, Text } from "./text.ts";
@@ -15,7 +15,21 @@ export const HANDLED = {
   locked: "kept",
   text: "kept",
   image: "refused",
+  groups: "kept",
 } as const satisfies Record<keyof ShapeData, Handling>;
+
+export const HANDLED_STYLE = {
+  fillStyle: "kept",
+  fillRule: "kept",
+  strokeStyle: "kept",
+  lineWidth: "kept",
+  lineCap: "kept",
+  lineJoin: "kept",
+  miterLimit: "kept",
+  lineDash: "kept",
+  lineDashOffset: "kept",
+  globalAlpha: "kept",
+} as const satisfies Record<keyof PathStyle, Handling>;
 
 export const HANDLED_TEXT = {
   value: "kept",
@@ -65,7 +79,10 @@ export function appOptions(
       "pen",
       "line",
       image
-        ? { id: "text", make: () => textTool({ size: TEXT_SIZE * k, label: text.text }) }
+        ? {
+            id: "text",
+            make: () => textTool({ size: TEXT_SIZE * k, sizeByDrag: true, label: text.text }),
+          }
         : "text",
       "rect",
       {
@@ -107,6 +124,10 @@ export function appOptions(
       redo: text.redo,
       clear: text.clear,
       text: text.text,
+      fitAll: text.fitAll,
+      openFailed: text.openFailed,
+      saveFailed: text.saveFailed,
+      saveFileFailed: text.saveFileFailed,
       drawHere: text[HINTS[hint][coarse ? "touch" : "mouse"]],
     },
   } satisfies DrawingAppOptions;

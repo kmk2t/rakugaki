@@ -140,6 +140,12 @@ async function openScreen(
         if (touch) await page.touchscreen.tap(at.x, at.y);
         else await page.mouse.click(at.x, at.y);
       };
+      const eraser = page.locator('.p2d-tool[data-tool="eraser"]');
+      if (role === "radio" && name === "Eraser") return tap(eraser);
+      if (name === "Clear") {
+        await tap(eraser);
+        return tap(page.getByRole("menuitem", { name, exact: true }));
+      }
       const target = page.getByRole(role, { name, exact: true });
       if (role !== "radio" || (await target.count()) > 0) return tap(target);
       const paint = page.locator(".p2d-paint-button");
@@ -229,7 +235,7 @@ describe.each(Object.entries(profiles))(
       const { page } = s;
       const origin = new URL(cli.url).origin;
       const box = await paperBox(page);
-      const [width, height] = name === "mobile" ? [374, 279] : [832, 625];
+      const [width, height] = name === "mobile" ? [374, 279] : [818, 614];
       expect(Math.abs(box.width - width)).toBeLessThanOrEqual(1);
       expect(Math.abs(box.height - height)).toBeLessThanOrEqual(1);
       expect(await page.locator(".p2d-scroll:visible").count()).toBe(0);
@@ -270,7 +276,7 @@ describe.each(Object.entries(profiles))(
       await page.waitForFunction(() => document.body.dataset.strokes === "0");
       expect(await page.getByRole("dialog").count()).toBe(0);
       await notice.waitFor();
-      expect(await notice.textContent()).toContain("Everything cleared");
+      expect(await notice.textContent()).toContain("Everything erased");
       await shot(page, `${name}-cleared-en`);
       await notice.getByRole("button", { name: "Undo" }).click();
       await page.waitForFunction(() => document.body.dataset.strokes === "1");
@@ -278,6 +284,7 @@ describe.each(Object.entries(profiles))(
       await s.press("Clear");
       await page.waitForFunction(() => document.body.dataset.strokes === "0");
 
+      await s.press("Pen", "radio");
       await s.press("Green", "radio");
       await s.stroke([
         [0.2, 0.55],
@@ -352,9 +359,12 @@ describe("an infinite canvas, without --size", () => {
       const { page } = s;
       expect(await page.getByRole("button", { name: /Swap width|Paper size/ }).count()).toBe(0);
       expect(await page.getByRole("dialog").count()).toBe(0);
+      const zoom = page.getByRole("button", { name: "Zoom 100%", exact: true });
+      await zoom.click();
       expect(
-        await page.getByRole("button", { name: "Fit everything drawn", exact: true }).isVisible(),
+        await page.getByRole("button", { name: "Show everything", exact: true }).isVisible(),
       ).toBe(true);
+      await zoom.click();
       const hint =
         name === "mobile"
           ? "Draw with your finger or pen. Pan with two fingers."
@@ -362,9 +372,10 @@ describe("an infinite canvas, without --size", () => {
       expect(await page.getByText(hint, { exact: true }).isVisible()).toBe(true);
 
       const canvas = (await canvasOf(page).boundingBox()) as Box;
+      // the canvas takes the whole app, and the controls lie over its edges
       const box = await paperBox(page);
       expect(box.width).toBeGreaterThan(canvas.width - 2);
-      expect(box.height).toBeGreaterThan(canvas.height - 2);
+      expect(box.height).toBeGreaterThan(canvas.height - 80);
       const img = decodePng(await canvasOf(page).screenshot({ scale: "css" }));
       let grey = 0;
       for (let i = 0; i < img.data.length; i += 4) {
@@ -398,10 +409,11 @@ describe("an infinite canvas, without --size", () => {
         await page.mouse.wheel(-300, -300);
       }
       expect(await strokeCount(page)).toBe(0);
+      // below the buttons that lie over the top left corner
       await s.stroke([
-        [0.04, 0.04],
-        [0.1, 0.08],
-        [0.16, 0.04],
+        [0.04, 0.16],
+        [0.1, 0.2],
+        [0.16, 0.16],
       ]);
       expect(await strokeCount(page)).toBe(1);
       await s.press("Done");
@@ -444,9 +456,7 @@ describe("an infinite canvas, without --size", () => {
 });
 
 describe("paper size", () => {
-  // Known failure: path2draw centres the hint on the paper, so on a paper wider than the phone it is cut off at the
-  // right.
-  it.fails("keeps the hint on the screen of a phone when the paper is larger", async () => {
+  it("keeps the hint on the screen of a phone when the paper is larger", async () => {
     const cli = await startCli("--size", "2000x3000");
     cleanup.push(() => void cli.child.kill("SIGKILL"));
     const s = await openScreen(browser, cli, { ...profiles.mobile, locale: "en-US" });
@@ -638,10 +648,13 @@ describe("other screen behaviour", () => {
     expect(await page.locator("#status").textContent()).toBe(words);
     await shot(page, `mobile-too-large-${locale}`);
     const note = (await page.locator("#status").boundingBox()) as Box;
-    for (const name of locale === "ja-JP" ? ["取り消し", "全消し"] : ["Undo", "Clear"]) {
-      const button = (await page.getByRole("button", { name, exact: true }).boundingBox()) as Box;
-      expect(note.y, name).toBeGreaterThanOrEqual(button.y + button.height);
-    }
+    const undo = locale === "ja-JP" ? "取り消し" : "Undo";
+    const above = (await page
+      .getByRole("button", { name: undo, exact: true })
+      .boundingBox()) as Box;
+    expect(note.y).toBeGreaterThanOrEqual(above.y + above.height);
+    const below = (await page.locator('.p2d-tool[data-tool="pen"]').boundingBox()) as Box;
+    expect(note.y + note.height).toBeLessThanOrEqual(below.y);
     expect(await page.getByRole("button", { name: "Done" }).isDisabled()).toBe(false);
   });
 
@@ -726,12 +739,11 @@ describe("other screen behaviour", () => {
     ] as const;
     const controls = [
       ...actions,
-      ["button", "Fit everything drawn"],
+      ["button", "Zoom 100%"],
       ["button", "Undo"],
       ["button", "Redo"],
-      ["button", "Clear"],
       ["radio", "Pen"],
-      ["radio", "Eraser"],
+      ["radio", "Eraser: Erase whole lines"],
       ["button", "Color and width"],
     ] as const;
     const inThePanel = [
@@ -772,7 +784,9 @@ describe("other screen behaviour", () => {
       expect(message.x + message.width <= cancel.x || message.y + message.height <= cancel.y).toBe(
         true,
       );
-      const fits = async (list: readonly (readonly ["button" | "radio", string])[]) => {
+      const fits = async (
+        list: readonly (readonly ["button" | "radio" | "menuitem", string])[],
+      ) => {
         for (const [role, name] of list) {
           await expect
             .poll(
@@ -792,6 +806,12 @@ describe("other screen behaviour", () => {
       };
       await withFixedFont(page, async () => {
         await fits(controls);
+        await s.press("Zoom 100%");
+        await fits([["button", "Show everything"]]);
+        await s.press("Zoom 100%");
+        await s.press("Eraser", "radio");
+        await fits([["menuitem", "Clear"]]);
+        await s.press("Pen", "radio");
         await s.press("Color and width");
         await fits(inThePanel);
         await s.press("Color and width");
@@ -830,7 +850,10 @@ describe("other screen behaviour", () => {
     const { page } = s;
     expect(await page.locator("html").getAttribute("lang")).toBe(lang);
     expect(await page.getByRole("button", { name: undo, exact: true }).count()).toBe(1);
-    expect(await page.getByRole("button", { name: clear, exact: true }).count()).toBe(1);
+    const eraser = page.locator('.p2d-tool[data-tool="eraser"]');
+    await eraser.click();
+    expect(await page.getByRole("menuitem", { name: clear, exact: true }).count()).toBe(1);
+    await page.locator('.p2d-tool[data-tool="pen"]').click();
     expect(await page.getByText(hint, { exact: true }).isVisible()).toBe(true);
     await shot(page, `desktop-${lang}`);
     if (lang === "ja") {
@@ -1065,7 +1088,7 @@ describe("the agent edits the page", () => {
         y: number;
       };
       expect(state.infinite).toBe(true);
-      expect(state.width).toBeLessThan(1240 * 1.5);
+      expect(state.width).toBeLessThan(1240 * 2);
       for (const { id, bounds } of state.shapes) {
         expect(bounds.x, id).toBeGreaterThanOrEqual(state.x);
         expect(bounds.y, id).toBeGreaterThanOrEqual(state.y);
@@ -1105,8 +1128,11 @@ describe("the agent edits the page", () => {
     const s = await openScreen(browser, cli, { ...profiles.desktop, locale: "en-US" }, 2);
     cleanup.push(() => s.context.close());
     const { page } = s;
-    const canvas = canvasOf(page);
-    const before = await canvas.screenshot();
+    const box = (await canvasOf(page).boundingBox()) as Box;
+    // without the edges of the canvas, where the controls and the notes lie
+    const middle = () =>
+      page.screenshot({ clip: { ...box, y: box.y + 80, height: box.height - 160 } });
+    const before = await middle();
 
     const moved = await agentCall(cli, "path2draw_edit_shapes", {
       change: [{ id: "button", moveBy: { dx: 600, dy: 0 } }],
@@ -1115,7 +1141,7 @@ describe("the agent edits the page", () => {
     expect(moved.result).toMatchObject({ changed: ["button"], undoSteps: 1 });
     await waitForStatus(page, "The agent changed the drawing");
     expect(await page.getByRole("button", { name: "Undo", exact: true }).isDisabled()).toBe(false);
-    await expect.poll(async () => (await canvas.screenshot()).equals(before)).toBe(false);
+    await expect.poll(async () => (await middle()).equals(before)).toBe(false);
     expect(boundsOf(await readDrawing(cli), "button")?.x).toBeCloseTo(700, -1);
 
     const undone = await agentCall(cli, "path2draw_undo");
@@ -1123,7 +1149,7 @@ describe("the agent edits the page", () => {
     expect(boundsOf(await readDrawing(cli), "button")?.x).toBeCloseTo(100, -1);
     const undo = page.getByRole("button", { name: "Undo", exact: true });
     await expect.poll(() => undo.isDisabled()).toBe(true);
-    await expect.poll(async () => (await canvas.screenshot()).equals(before)).toBe(true);
+    await expect.poll(async () => (await middle()).equals(before)).toBe(true);
 
     await agentCall(cli, "path2draw_redo");
     expect(boundsOf(await readDrawing(cli), "button")?.x).toBeCloseTo(700, -1);
@@ -1190,6 +1216,34 @@ describe("the agent edits the page", () => {
     expect(wrong.code).toBe(0);
     expect(wrong.result.error).toEqual(expect.stringContaining("add[0].rect"));
     expect(await strokeCount(s.page)).toBe(0);
+  });
+
+  it("takes a drawing with a group and a text that the agent added", async () => {
+    const cli = await startCli();
+    cleanup.push(() => void cli.child.kill("SIGKILL"));
+    const s = await openScreen(browser, cli, { ...profiles.desktop, locale: "en-US" });
+    cleanup.push(() => s.context.close());
+
+    const added = await agentCall(cli, "path2draw_edit_shapes", {
+      add: [
+        { id: "box", rect: { x: 100, y: 100, width: 300, height: 200 }, groups: ["card"] },
+        {
+          id: "label",
+          text: { value: "Login", x: 120, y: 120 },
+          style: { fillStyle: "#111111" },
+          groups: ["card"],
+        },
+      ],
+    });
+    expect(added.result).toMatchObject({ added: ["box", "label"] });
+    await s.page.waitForFunction(() => document.body.dataset.strokes === "2");
+
+    await s.press("Done");
+    await waitForStatus(s.page, "Sent");
+    expect(await cli.exit).toBe(0);
+    expect(cli.stdout()).toContain("strokes=2\n");
+    const svg = readFileSync(writtenIn(cli.out, "svg"), "utf8");
+    expect(svg).toMatch(/<g>\s*<path [^>]*\/>\s*<text [\s\S]*<\/text>\s*<\/g>/);
   });
 
   it("draws a shape added with a colour only in the width of the pen, from --draft and from rakugaki call", async () => {

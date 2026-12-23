@@ -185,19 +185,10 @@ it("draws with the first color and the thin width, in rakugaki's words", () => {
   expect(app.drawing.toSVG()).toMatch(/stroke="#111111"[^>]*stroke-width="5"/);
   const names = [...host.querySelectorAll("[aria-label]")].map((e) => e.getAttribute("aria-label"));
   expect(names).toEqual(
-    expect.arrayContaining([
-      "取り消し",
-      "やり直し",
-      "全消し",
-      "黒",
-      "赤",
-      "青",
-      "緑",
-      "細い",
-      "太い",
-    ]),
+    expect.arrayContaining(["取り消し", "やり直し", "黒", "赤", "青", "緑", "細い", "太い"]),
   );
   expect(host.textContent).toContain("消しゴム");
+  expect(host.textContent).toContain("全消し");
 });
 
 it("on a background picture, offers the same four colors, starts in red, and takes any color from the color input", () => {
@@ -247,11 +238,12 @@ it("lines, boxes, texts, dashes and see-through shapes are taken by the CLI, als
       style: { fillStyle: "#111111" },
     },
   ]);
-  const svg = app.drawing.toSVG();
   const size = { width: 800, height: 600 };
-  expect(validateSvg(svg, size)).toEqual({ ok: true, strokes: 4 });
-  const grouped = svg.replace(/(<svg[^>]*>)([\s\S]*)(<\/svg>)/, "$1<g><g>$2</g></g>$3");
-  expect(grouped).not.toBe(svg);
+  expect(validateSvg(app.drawing.toSVG(), size)).toEqual({ ok: true, strokes: 4 });
+  const inner = app.drawing.group(["box", "fill"]) as string;
+  app.drawing.group(["line", inner, "words"]);
+  const grouped = app.drawing.toSVG();
+  expect(grouped.match(/<g>/g)).toHaveLength(2);
   expect(validateSvg(grouped, size)).toEqual({ ok: true, strokes: 4 });
 });
 

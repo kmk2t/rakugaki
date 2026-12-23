@@ -83,7 +83,8 @@ try {
     await stroke([at(0.38, 0.4), at(0.62, 0.4)]);
     await stroke([at(0.38, 0.55), at(0.62, 0.55)]);
     await shot("2-drawn");
-    await page.getByRole("button", { name: ja ? "全消し" : "Clear", exact: true }).click();
+    await page.locator('.p2d-tool[data-tool="eraser"]').click();
+    await page.getByRole("menuitem", { name: ja ? "全消し" : "Clear", exact: true }).click();
     const notice = page.locator(".p2d-notice-box");
     await notice.waitFor();
     await shot("3-clear");
