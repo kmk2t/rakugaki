@@ -26,6 +26,7 @@ const ja = {
   redo: "やり直し",
   clear: "全消し",
   text: "テキスト",
+  fitAll: "全体を表示",
   emptyQuestion: "まだ何も描かれていません。このまま送信しますか？",
   emptyYes: "送信する",
   no: "戻る",
@@ -50,6 +51,9 @@ const ja = {
   timeLeft30: "残り 30 秒を切りました。今すぐ Done を押してください",
   refused: "この絵には受け取れないものが入っています（{reason}）。エージェントに伝えてください",
   unsaved: "絵を保存できませんでした。エージェントに伝えてください",
+  openFailed: "前の描きかけを開けませんでした。エージェントに伝えてください",
+  saveFailed: "描きかけを保存できませんでした。ページを閉じずに Done を押してください",
+  saveFileFailed: "ファイルを保存できませんでした。エージェントに伝えてください",
   elsewhere: "エージェントが直すのは別の画面のページです",
 };
 
@@ -77,6 +81,7 @@ const en: Text = {
   redo: "Redo",
   clear: "Clear",
   text: "Text",
+  fitAll: "Show everything",
   emptyQuestion: "You have not drawn anything yet. Send it anyway?",
   emptyYes: "Send",
   no: "Back",
@@ -101,6 +106,9 @@ const en: Text = {
   timeLeft30: "Less than 30 seconds left. Press Done now.",
   refused: "This drawing has something rakugaki cannot take ({reason}). Tell the agent.",
   unsaved: "The drawing could not be saved. Tell the agent.",
+  openFailed: "Could not open the earlier drawing. Tell the agent.",
+  saveFailed: "Could not keep your drawing. Press Done before you close this page.",
+  saveFileFailed: "Could not save the file. Tell the agent.",
   elsewhere: "The agent is editing the page open on your other screen",
 };
 

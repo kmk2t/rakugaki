@@ -151,7 +151,7 @@ it("marks up a 1440x900 PNG: drawing.png is the picture with the marks, drawing.
   try {
     const { page, box } = await open(run);
     expect(await page.locator("#message").textContent()).toBe("Mark up what you want changed");
-    await pick(page, "Rect");
+    await pick(page, "Rectangle");
     const at = (x: number, y: number) =>
       [box.x + (x / 1440) * box.width, box.y + (y / 900) * box.height] as const;
     await drag(page, at(300, 200), at(900, 600));
@@ -200,7 +200,10 @@ it("a line drawn at 195% zoom lands on the same pixel of the picture as at 100%"
     await drag(page, [plain.x - 80, plain.y], [plain.x + 80, plain.y]);
     await page.keyboard.press("Escape"); // the Line button draws a line of pieces: end this one
 
+    const zoom = page.getByRole("button", { name: /^Zoom \d/ });
+    await zoom.click();
     for (let i = 0; i < 3; i++) await page.getByRole("button", { name: "Zoom in" }).click();
+    await zoom.click();
     await page.mouse.move(box.x + 5, box.y + 5);
     const zoomed = await darkCenter(page, box);
     expect(Math.abs(zoomed.size / plain.size - ZOOM_STEP ** 3)).toBeLessThan(0.15);

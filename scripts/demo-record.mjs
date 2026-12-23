@@ -19,8 +19,19 @@ const COLOR_NAMES = { "#111111": "Black", "#c81e1e": "Red", "#1d4ed8": "Blue", "
 
 async function areaOn(page) {
   const canvas = await page.getByLabel("Drawing", { exact: true }).boundingBox();
-  const zoom = await page.locator(".p2d-zoom").boundingBox();
-  return sketchArea(canvas, zoom ? zoom.y - 8 : canvas.y + canvas.height);
+  // the buttons lie over the canvas: the tools at the bottom, or at the left of a screen that is not tall
+  const undo = await page.getByRole("button", { name: "Undo", exact: true }).boundingBox();
+  const pen = await page.locator('.p2d-tool[data-tool="pen"]').boundingBox();
+  const color = await page.locator(".p2d-paint-button").boundingBox();
+  if (pen.y > canvas.y + canvas.height / 2) {
+    const top = undo.y + undo.height + 8;
+    return sketchArea({ ...canvas, y: top }, pen.y - 12);
+  }
+  const left = color.x + color.width + 12;
+  return sketchArea(
+    { ...canvas, x: left, width: undo.x - 12 - left },
+    Math.min(canvas.y + canvas.height, page.viewportSize().height),
+  );
 }
 
 function startCli(args, env = {}, cwd = undefined) {

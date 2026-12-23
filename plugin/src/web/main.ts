@@ -307,30 +307,9 @@ function afterLayout(): Promise<void> {
   });
 }
 
-function fitAll(drawing: DrawingApp["drawing"]): void {
-  // path2draw exports neither its fit button's action nor the canvas element, so this reads its class name
-  const room = host.querySelector(".p2d-app-canvas")?.getBoundingClientRect();
-  const box = exportBox(drawing);
-  const empty = box.x === 0 && box.y === 0 && box.width === 1 && box.height === 1;
-  if (!room || !(room.width > 0 && room.height > 0) || empty) {
-    drawing.changeCanvas({ reset: true });
-    return;
-  }
-  const corners = () => ({
-    from: drawing.pointOf({ clientX: room.left, clientY: room.top }),
-    to: drawing.pointOf({ clientX: room.right, clientY: room.bottom }),
-  });
-  const before = corners();
-  const across = (before.to.x - before.from.x) * drawing.view.zoom;
-  const down = (before.to.y - before.from.y) * drawing.view.zoom;
-  drawing.changeCanvas({ zoom: Math.min(across / box.width, down / box.height) });
-  const { from, to } = corners();
-  drawing.changeCanvas({
-    scrollBy: {
-      x: ((box.x + box.width / 2 - (from.x + to.x) / 2) * room.width) / (to.x - from.x),
-      y: ((box.y + box.height / 2 - (from.y + to.y) / 2) * room.height) / (to.y - from.y),
-    },
-  });
+/** Only path2draw's own button fits the drawing clear of the controls that lie over an infinite canvas */
+function fitAll(): void {
+  host.querySelector<HTMLButtonElement>(`.p2d-zoom-button[aria-label="${text.fitAll}"]`)?.click();
 }
 
 async function renderPng(drawing: DrawingApp["drawing"], background?: ImageBitmap): Promise<Blob> {
@@ -552,7 +531,7 @@ async function start(): Promise<void> {
   }
   if (!paper && (restored || config.draft !== undefined)) {
     await afterLayout();
-    if (app) fitAll(app.drawing);
+    fitAll();
   }
   drawingAtOpen = restored ? kept?.opened : drawn();
   commandMayHaveDrawing = restored;
@@ -595,7 +574,7 @@ function agentDrawingTools(): AgentTool[] {
       if (locked() && !info.annotations.readOnlyHint) {
         return { error: "The person has sent the drawing or is sending it; it cannot change now" };
       }
-      return tools.call(info.name, info.name === "path2draw_edit_shapes" ? withPen(input) : input);
+      return tools.call(info.name, input);
     },
   }));
 }
@@ -603,25 +582,9 @@ function agentDrawingTools(): AgentTool[] {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-/**
- * path2draw paints an added shape with its `style` alone, and a canvas with no lineWidth draws 1 px wide.
- * A `style` with only a colour gets the pen's width, as a shape with no `style` does.
- */
-function withPen(input: unknown): unknown {
-  const drawing = app?.drawing;
-  if (!drawing || !isRecord(input) || !Array.isArray(input.add)) return input;
-  const pen = { lineWidth: drawing.lineWidth, lineCap: "round", lineJoin: "round" };
-  return {
-    ...input,
-    add: input.add.map((item: unknown) =>
-      isRecord(item) && isRecord(item.style) ? { ...item, style: { ...pen, ...item.style } } : item,
-    ),
-  };
-}
-
 /** `restart` makes the app again, so that the undo history starts with the draft in it */
 async function placeDraft(draft: unknown, restart: () => void): Promise<void> {
-  const error = errorOf(await drawingTools?.call("path2draw_edit_shapes", withPen(draft)));
+  const error = errorOf(await drawingTools?.call("path2draw_edit_shapes", draft));
   if (error !== undefined) {
     showAgentNote(text.draftFailed.replace("{reason}", error), "alert");
     return;
