@@ -1,8 +1,8 @@
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { mkdtemp } from "node:fs/promises";
+import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import type { Page } from "playwright";
 import { expect, it } from "vitest";
 import { decodePng, pixelOf } from "../testing/images.ts";
@@ -189,6 +189,34 @@ it("rakugaki call runs rakugaki_snapshot in the page opened last, even when call
     child.kill("SIGKILL");
   }
 });
+
+it.skipIf(process.platform === "win32")(
+  "--open says so when the command that opens the browser fails",
+  async () => {
+    const cli = join(root, "bin/rakugaki");
+    if (!existsSync(join(root, "dist/cli.mjs"))) throw new Error("run `bun run build` first");
+    const bin = await mkdtemp(join(tmpdir(), "rakugaki-e2e-open-"));
+    for (const name of ["open", "xdg-open"]) {
+      await writeFile(join(bin, name), "#!/bin/sh\nexit 7\n", { mode: 0o755 });
+    }
+
+    const child = spawn(process.execPath, [cli, "--open", "--timeout", "1", "-o", bin], {
+      stdio: "pipe",
+      env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}` },
+    });
+    let stderr = "";
+    child.stderr.on("data", (d) => {
+      stderr += String(d);
+    });
+    try {
+      expect(await new Promise<number | null>((r) => child.on("close", r))).toBe(124);
+      expect(stderr).toMatch(/^url=/m);
+      expect(stderr).toMatch(/Could not open the browser \(.*exited with code 7/);
+    } finally {
+      child.kill("SIGKILL");
+    }
+  },
+);
 
 it("a <script> in --title is shown as text and never runs", async () => {
   const cli = join(root, "bin/rakugaki");
