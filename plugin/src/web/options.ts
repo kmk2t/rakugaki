@@ -17,6 +17,7 @@ export const HANDLED = {
   image: "refused",
   motion: "refused",
   groups: "kept",
+  groupMotions: "refused",
 } as const satisfies Record<keyof ShapeData, Handling>;
 
 export const HANDLED_STYLE = {

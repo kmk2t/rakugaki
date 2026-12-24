@@ -100,7 +100,11 @@ describe("a reload of the page", () => {
     expect(darkPixels(writtenIn(cli.out, "png"))).toBeGreaterThan(100);
   });
 
-  it("does not restore a shape with motion", async () => {
+  const motion = { type: "move", x: 40, y: 0, duration: 1 };
+  it.each([
+    ["motion", { motion }],
+    ["the motion of a group", { groups: ["box"], groupMotions: { box: motion } }],
+  ])("does not restore a shape with %s", async (_, moving) => {
     const cli = await start();
     const page = await open(cli);
     await draw(page);
@@ -109,13 +113,16 @@ describe("a reload of the page", () => {
       const saved = sessionStorage.getItem(key);
       return saved !== null && Object.keys(JSON.parse(saved).drawing.shapes).length === 1;
     }, key);
-    await page.addInitScript((key) => {
-      const kept = JSON.parse(sessionStorage.getItem(key) ?? "null");
-      const [id] = Object.keys(kept.drawing.shapes);
-      if (!id) throw new Error("No shape was saved");
-      kept.drawing.shapes[id].motion = { type: "move", x: 40, y: 0, duration: 1 };
-      sessionStorage.setItem(key, JSON.stringify(kept));
-    }, key);
+    await page.addInitScript(
+      ({ key, moving }) => {
+        const kept = JSON.parse(sessionStorage.getItem(key) ?? "null");
+        const [id] = Object.keys(kept.drawing.shapes);
+        if (!id) throw new Error("No shape was saved");
+        Object.assign(kept.drawing.shapes[id], moving);
+        sessionStorage.setItem(key, JSON.stringify(kept));
+      },
+      { key, moving },
+    );
     await page.reload();
     await strokesAre(page, 0);
     expect(await page.getByRole("button", { name: "Undo" }).isDisabled()).toBe(true);
