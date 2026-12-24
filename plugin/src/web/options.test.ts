@@ -33,6 +33,7 @@ const SAMPLE = {
   image: { src: "data:image/png;base64,AAAA", width: 9, height: 9 },
   motion: { type: "move", x: 40, y: 0, duration: 1 },
   groups: ["sample-group"],
+  groupMotions: { "sample-group": { type: "move", x: 40, y: 0, duration: 1 } },
 } as const satisfies Required<ShapeData>;
 
 type Field = keyof ShapeData;
@@ -41,6 +42,7 @@ type Refused = { [K in Field]: (typeof HANDLED)[K] extends "refused" ? K : never
 const REFUSED_ELEMENT = {
   image: "image",
   motion: "style",
+  groupMotions: "style",
 } satisfies Record<Refused, string>;
 
 const fields = Object.keys(HANDLED) as Field[];
@@ -94,7 +96,17 @@ describe("what path2draw writes and the CLI takes", () => {
   });
 
   it.each(Object.keys(REFUSED_ELEMENT) as Refused[])("refuses SVG with %s", (field) => {
-    const svg = svgInNode(SIZE, [shapeWith(field)], field === "motion" ? toAnimatedSVG : undefined);
+    // path2draw writes the motion of a group only on the <g> around two neighbors of it or more
+    const shapes =
+      field === "groupMotions"
+        ? ["together-1", "together-2"].map((id) => ({
+            ...shapeWith(field),
+            id,
+            groups: SAMPLE.groups,
+          }))
+        : [shapeWith(field)];
+    const toSvg = REFUSED_ELEMENT[field] === "style" ? toAnimatedSVG : undefined;
+    const svg = svgInNode(SIZE, shapes, toSvg);
     expect(validateSvg(svg, SIZE)).toEqual({
       ok: false,
       reason: `element <${REFUSED_ELEMENT[field]}> is not allowed`,
