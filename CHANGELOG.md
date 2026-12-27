@@ -6,7 +6,12 @@ The package is 0.x, so the options and the output of the command may change in a
 
 ## [Unreleased]
 
-The drawing page uses path2draw 0.0.23. Drawing and sending a sketch work as before.
+The drawing page uses path2draw 0.0.29. Drawing and sending a sketch work as before. The page can look a little different: path2draw changed the spacing and the sizes of its bars and panels.
+
+- **Clear** is a button beside Redo again, one press away. It was the last item of the menu of the eraser. Its notice now says "Started a new page".
+
+- The page no longer registers the drawing tools with WebMCP. In a browser with WebMCP switched on, an agent of the browser could call them directly and go around what the page checks for the agent of the command: no change after the drawing is sent, and no style the command cannot take. The agent of the command reaches the tools as before.
+- The tools tell the agent that what they return is untrusted (`untrustedContentHint`): the words of a drawing are data, not instructions.
 
 ## [0.0.10] - 2026-12-24
 

@@ -5,7 +5,7 @@ export interface AgentTool {
   description: string;
   inputSchema: Readonly<Record<string, unknown>>;
   outputSchema?: Readonly<Record<string, unknown>>;
-  annotations?: { readonly readOnlyHint: boolean };
+  annotations?: { readonly readOnlyHint: boolean; readonly untrustedContentHint?: boolean };
   /** Shown on the page after a run without an error */
   note: string;
   /** Gives the result, `{ error }` included, or throws */
