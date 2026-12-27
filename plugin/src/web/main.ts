@@ -519,7 +519,7 @@ async function start(): Promise<void> {
       ...(data ? { data } : {}),
       onChange: syncDrawing,
     });
-    drawingTools = registerDrawingTools(app.drawing);
+    drawingTools = registerDrawingTools(app.drawing, { webMcp: false });
     syncDrawing();
   }
 

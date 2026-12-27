@@ -185,10 +185,19 @@ it("draws with the first color and the thin width, in rakugaki's words", () => {
   expect(app.drawing.toSVG()).toMatch(/stroke="#111111"[^>]*stroke-width="5"/);
   const names = [...host.querySelectorAll("[aria-label]")].map((e) => e.getAttribute("aria-label"));
   expect(names).toEqual(
-    expect.arrayContaining(["取り消し", "やり直し", "黒", "赤", "青", "緑", "細い", "太い"]),
+    expect.arrayContaining([
+      "取り消し",
+      "やり直し",
+      "全消し",
+      "黒",
+      "赤",
+      "青",
+      "緑",
+      "細い",
+      "太い",
+    ]),
   );
   expect(host.textContent).toContain("消しゴム");
-  expect(host.textContent).toContain("全消し");
 });
 
 it("on a background picture, offers the same four colors, starts in red, and takes any color from the color input", () => {

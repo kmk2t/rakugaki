@@ -142,10 +142,6 @@ async function openScreen(
       };
       const eraser = page.locator('.p2d-tool[data-tool="eraser"]');
       if (role === "radio" && name === "Eraser") return tap(eraser);
-      if (name === "Clear") {
-        await tap(eraser);
-        return tap(page.getByRole("menuitem", { name, exact: true }));
-      }
       const target = page.getByRole(role, { name, exact: true });
       if (role !== "radio" || (await target.count()) > 0) return tap(target);
       const paint = page.locator(".p2d-paint-button");
@@ -235,7 +231,7 @@ describe.each(Object.entries(profiles))(
       const { page } = s;
       const origin = new URL(cli.url).origin;
       const box = await paperBox(page);
-      const [width, height] = name === "mobile" ? [374, 279] : [818, 614];
+      const [width, height] = name === "mobile" ? [374, 279] : [824, 619];
       expect(Math.abs(box.width - width)).toBeLessThanOrEqual(1);
       expect(Math.abs(box.height - height)).toBeLessThanOrEqual(1);
       expect(await page.locator(".p2d-scroll:visible").count()).toBe(0);
@@ -276,7 +272,7 @@ describe.each(Object.entries(profiles))(
       await page.waitForFunction(() => document.body.dataset.strokes === "0");
       expect(await page.getByRole("dialog").count()).toBe(0);
       await notice.waitFor();
-      expect(await notice.textContent()).toContain("Everything erased");
+      expect(await notice.textContent()).toContain("Started a new page");
       await shot(page, `${name}-cleared-en`);
       await notice.getByRole("button", { name: "Undo" }).click();
       await page.waitForFunction(() => document.body.dataset.strokes === "1");
@@ -809,9 +805,7 @@ describe("other screen behaviour", () => {
         await s.press("Zoom 100%");
         await fits([["button", "Show everything"]]);
         await s.press("Zoom 100%");
-        await s.press("Eraser", "radio");
-        await fits([["menuitem", "Clear"]]);
-        await s.press("Pen", "radio");
+        await fits([["button", "Clear"]]);
         await s.press("Color and width");
         await fits(inThePanel);
         await s.press("Color and width");
@@ -850,10 +844,7 @@ describe("other screen behaviour", () => {
     const { page } = s;
     expect(await page.locator("html").getAttribute("lang")).toBe(lang);
     expect(await page.getByRole("button", { name: undo, exact: true }).count()).toBe(1);
-    const eraser = page.locator('.p2d-tool[data-tool="eraser"]');
-    await eraser.click();
-    expect(await page.getByRole("menuitem", { name: clear, exact: true }).count()).toBe(1);
-    await page.locator('.p2d-tool[data-tool="pen"]').click();
+    expect(await page.getByRole("button", { name: clear, exact: true }).count()).toBe(1);
     expect(await page.getByText(hint, { exact: true }).isVisible()).toBe(true);
     await shot(page, `desktop-${lang}`);
     if (lang === "ja") {
