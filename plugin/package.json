@@ -65,12 +65,12 @@
     "@biomejs/biome": "2.6.11",
     "@types/node": "26.6.12",
     "@vitest/browser-playwright": "5.1.2",
-    "knip": "6.56.0",
+    "knip": "6.57.0",
     "path2draw": "0.0.29",
-    "playwright": "1.66.0",
-    "tsdown": "0.23.10",
-    "typescript": "7.0.2",
-    "vite": "8.4.2",
+    "playwright": "1.66.1",
+    "tsdown": "0.23.11",
+    "typescript": "7.1.2",
+    "vite": "8.4.4",
     "vitest": "5.1.2"
   }
 }
